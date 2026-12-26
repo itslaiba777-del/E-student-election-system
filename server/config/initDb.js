@@ -101,6 +101,7 @@ const initDb = async () => {
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS terms_and_conditions TEXT`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS total_seats INT DEFAULT 1`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS voter_register_end TIMESTAMP WITH TIME ZONE`);
+    await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS results_submitted BOOLEAN DEFAULT false`);
 
     // 4. Ensure default SuperAdmin exists (Username: superadmin, Password: superadmin123)
     const superCheck = await db.query("SELECT * FROM superadmins WHERE email = 'superadmin@system.com' OR name = 'superadmin'");
@@ -123,6 +124,63 @@ const initDb = async () => {
         voting_start TIMESTAMP WITH TIME ZONE,
         voting_end TIMESTAMP WITH TIME ZONE,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // 6. Ensure persistent OTP & 2FA verification tables exist (role-safe across voters & candidates)
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS otp_verifications (
+        id SERIAL PRIMARY KEY,
+        purpose VARCHAR(30) NOT NULL,
+        identifier VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        election_id INT,
+        user_role VARCHAR(30),
+        user_id INT,
+        otp_hash VARCHAR(255) NOT NULL,
+        attempts INT DEFAULT 0,
+        max_attempts INT DEFAULT 5,
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        last_sent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        verified_at TIMESTAMP WITH TIME ZONE,
+        verification_token_hash VARCHAR(255),
+        token_expires_at TIMESTAMP WITH TIME ZONE,
+        face_verified BOOLEAN DEFAULT false,
+        face_attempts INT DEFAULT 0,
+        used_at TIMESTAMP WITH TIME ZONE,
+        locked_at TIMESTAMP WITH TIME ZONE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await db.query(`ALTER TABLE otp_verifications ADD COLUMN IF NOT EXISTS face_attempts INT DEFAULT 0`);
+    await db.query(`
+      CREATE INDEX IF NOT EXISTS idx_otp_verifications_lookup
+      ON otp_verifications (purpose, identifier)
+    `);
+
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS vote_lockouts (
+        id SERIAL PRIMARY KEY,
+        user_role VARCHAR(30) NOT NULL,
+        user_id INT NOT NULL,
+        email VARCHAR(255),
+        election_id INT NOT NULL,
+        reason VARCHAR(100) NOT NULL,
+        attempts_used INT DEFAULT 0,
+        locked_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_role, user_id, election_id)
+      )
+    `);
+
+    // 7. Per-election participation ledger (decoupled from anonymous votes table)
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS ballot_participation (
+        id SERIAL PRIMARY KEY,
+        election_id INT NOT NULL,
+        user_role VARCHAR(30) NOT NULL,
+        user_id INT NOT NULL,
+        voted_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(election_id, user_role, user_id)
       )
     `);
 

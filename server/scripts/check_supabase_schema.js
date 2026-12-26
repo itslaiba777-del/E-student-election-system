@@ -1,3 +1,4 @@
+const { Client } = require('pg');
 require('dotenv').config({ path: require('path').join(__dirname, '../.env') });
 const connStr = process.env.DATABASE_URL;
 

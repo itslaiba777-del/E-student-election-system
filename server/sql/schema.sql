@@ -141,6 +141,7 @@ CREATE TABLE elections (
     voting_start TIMESTAMP WITH TIME ZONE NOT NULL,
     voting_end TIMESTAMP WITH TIME ZONE NOT NULL,
     status VARCHAR(50) DEFAULT 'upcoming' CHECK (status IN ('draft', 'upcoming', 'active', 'closed')),
+    results_submitted BOOLEAN DEFAULT false,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -183,7 +184,17 @@ CREATE TABLE votes (
     timestamp TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 14. OTP Records
+-- 13b. Ballot Participation Ledger (prevents double-voting per election without linking to candidate choice)
+CREATE TABLE ballot_participation (
+    id SERIAL PRIMARY KEY,
+    election_id INT NOT NULL REFERENCES elections(id) ON DELETE CASCADE,
+    user_role VARCHAR(30) NOT NULL,
+    user_id INT NOT NULL,
+    voted_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(election_id, user_role, user_id)
+);
+
+-- 14. OTP Records (legacy schema table)
 CREATE TABLE otp_records (
     id SERIAL PRIMARY KEY,
     student_id INT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
@@ -191,6 +202,43 @@ CREATE TABLE otp_records (
     expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
     used BOOLEAN DEFAULT false,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 14b. Persistent OTP & 2FA Verification Sessions (supports registration, voters & candidates)
+CREATE TABLE otp_verifications (
+    id SERIAL PRIMARY KEY,
+    purpose VARCHAR(30) NOT NULL CHECK (purpose IN ('register', 'vote', 'password_reset')),
+    identifier VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    election_id INT REFERENCES elections(id) ON DELETE CASCADE,
+    user_role VARCHAR(30),
+    user_id INT,
+    otp_hash VARCHAR(255) NOT NULL,
+    attempts INT DEFAULT 0,
+    max_attempts INT DEFAULT 5,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    last_sent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    verified_at TIMESTAMP WITH TIME ZONE,
+    verification_token_hash VARCHAR(255),
+    token_expires_at TIMESTAMP WITH TIME ZONE,
+    face_verified BOOLEAN DEFAULT false,
+    face_attempts INT DEFAULT 0,
+    used_at TIMESTAMP WITH TIME ZONE,
+    locked_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 14c. Persistent Election Lockouts (OTP & Face verification failures)
+CREATE TABLE vote_lockouts (
+    id SERIAL PRIMARY KEY,
+    user_role VARCHAR(30) NOT NULL,
+    user_id INT NOT NULL,
+    email VARCHAR(255),
+    election_id INT NOT NULL REFERENCES elections(id) ON DELETE CASCADE,
+    reason VARCHAR(100) NOT NULL,
+    attempts_used INT DEFAULT 0,
+    locked_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_role, user_id, election_id)
 );
 
 -- 15. System Settings (Single-row system configuration parameters)
@@ -228,3 +276,4 @@ CREATE INDEX idx_elections_uni ON elections(university_id);
 CREATE INDEX idx_votes_election ON votes(election_id);
 CREATE INDEX idx_votes_candidate ON votes(candidate_id);
 CREATE INDEX idx_login_audit_timestamp ON login_audit_log(timestamp);
+CREATE INDEX idx_otp_verifications_lookup ON otp_verifications(purpose, identifier);

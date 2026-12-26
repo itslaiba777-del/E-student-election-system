@@ -182,6 +182,11 @@ export default function SuperAdminElectionsPage() {
     setIsExtendModalOpen(true);
   };
 
+  const getEffectiveStatus = (el) => {
+    const raw = (el?.calculated_status || el?.status || 'upcoming').toLowerCase();
+    return raw === 'ongoing' ? 'active' : raw;
+  };
+
   const handleFormSubmit = async () => {
     setProcessing(true);
 
@@ -192,11 +197,11 @@ export default function SuperAdminElectionsPage() {
         await electionAPI.create(formData);
       }
       await fetchElections();
+      setIsModalOpen(false);
     } catch (err) {
-      console.warn('Election save API fallback:', err);
+      alert(err.response?.data?.message || 'Failed to save election schedule.');
     } finally {
       setProcessing(false);
-      setIsModalOpen(false);
     }
   };
 
@@ -207,33 +212,33 @@ export default function SuperAdminElectionsPage() {
 
     try {
       const currentEnd = new Date(extendingElection.voting_end);
-      const newEnd = new Date(currentEnd.getTime() + extendMinutes * 60 * 1000).toISOString();
-      await electionAPI.updateStatus(extendingElection.id, { voting_end: newEnd });
-      setElections((prev) =>
-        prev.map((el) => (el.id === extendingElection.id ? { ...el, voting_end: newEnd } : el))
-      );
-    } catch (err) {
-      console.warn('Extend election API fallback:', err);
-    } finally {
-      setProcessing(false);
+      const baseTime = Number.isNaN(currentEnd.getTime()) ? Date.now() : Math.max(currentEnd.getTime(), Date.now());
+      const newEnd = new Date(baseTime + extendMinutes * 60 * 1000).toISOString();
+      await electionAPI.extendTime(extendingElection.id, newEnd);
+      await fetchElections();
       setIsExtendModalOpen(false);
       setExtendingElection(null);
       alert(`Election voting window extended by ${extendMinutes} minutes.`);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to extend voting window.');
+    } finally {
+      setProcessing(false);
     }
   };
 
   const handleDownloadResults = async (el, e) => {
     e.stopPropagation();
     try {
-      const res = await voteAPI.getTally(el.id);
+      const res = await electionAPI.getResults(el.id);
+      const data = res.data || {};
       const resultsData = {
         election: el.title,
         university: el.university_name,
-        final_turnout: el.turnout || '68.4%',
-        rankings: res.data.rankings || [
-          { rank: 1, name: 'Maya Rodriguez', votes: 840, share: '60%' },
-          { rank: 2, name: 'Jordan Smith', votes: 560, share: '40%' },
-        ],
+        total_votes_cast: data.total_votes_cast ?? 0,
+        voter_turnout_percent: data.voter_turnout_percent ?? 0,
+        is_tie: Boolean(data.is_tie),
+        winner: data.winner || null,
+        rankings: data.rankings || data.results || [],
       };
 
       const blob = new Blob([JSON.stringify(resultsData, null, 2)], {
@@ -246,8 +251,9 @@ export default function SuperAdminElectionsPage() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
     } catch (err) {
-      console.warn('Download results fallback:', err);
+      alert(err.response?.data?.message || 'Results are not available for download yet.');
     }
   };
 
@@ -261,16 +267,18 @@ export default function SuperAdminElectionsPage() {
 
   // Filter Cards
   const filteredElections = elections.filter((el) => {
-    const matchesScope = activeScopeFilter === 'all' || el.scope === activeScopeFilter;
+    const matchesScope =
+      activeScopeFilter === 'all' ||
+      String(el.scope || '').toLowerCase() === activeScopeFilter.toLowerCase();
     const matchesSearch =
-      el.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      el.university_name.toLowerCase().includes(searchQuery.toLowerCase());
+      (el.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (el.university_name || '').toLowerCase().includes(searchQuery.toLowerCase());
     return matchesScope && matchesSearch;
   });
 
   // Summary Counter Counts
-  const ongoingCount = elections.filter((e) => e.status === 'ongoing').length;
-  const upcomingCount = elections.filter((e) => e.status === 'upcoming').length;
+  const ongoingCount = elections.filter((e) => getEffectiveStatus(e) === 'active').length;
+  const upcomingCount = elections.filter((e) => getEffectiveStatus(e) === 'upcoming').length;
 
   return (
     <div className="bg-[#faf9f5] min-h-screen text-[#1b1c1a] font-sans flex">
@@ -454,21 +462,25 @@ export default function SuperAdminElectionsPage() {
 
         {/* Elections Bento Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredElections.map((el) => (
+          {filteredElections.map((el) => {
+            const effStatus = getEffectiveStatus(el);
+            const appStart = el.candidate_apply_start || el.app_start || 'TBD';
+            const appEnd = el.candidate_apply_end || el.app_end || 'TBD';
+            return (
             <div
               key={el.id}
               className={`bg-white border border-[#c0c9bb] rounded-2xl p-6 flex flex-col justify-between hover:shadow-md transition-all ${
-                el.status === 'closed' ? 'opacity-85' : ''
+                effStatus === 'closed' ? 'opacity-85' : ''
               }`}
             >
               <div className="space-y-4">
                 <div className="flex justify-between items-center">
-                  {el.status === 'ongoing' ? (
+                  {effStatus === 'active' ? (
                     <span className="px-3 py-1 bg-[#a0f399] text-[#005312] text-[11px] font-bold rounded-full flex items-center space-x-1.5">
                       <span className="w-2 h-2 rounded-full bg-[#1b6d24] animate-pulse" />
                       <span>ONGOING</span>
                     </span>
-                  ) : el.status === 'upcoming' ? (
+                  ) : effStatus === 'upcoming' ? (
                     <span className="px-3 py-1 bg-[#e9e8e4] text-[#41493e] text-[11px] font-bold rounded-full">
                       UPCOMING
                     </span>
@@ -485,7 +497,7 @@ export default function SuperAdminElectionsPage() {
                   </h3>
                   <p className="text-xs text-[#717a6d] font-semibold mt-1 flex items-center space-x-1">
                     <GraduationCap className="w-3.5 h-3.5 text-[#00450d]" />
-                    <span>{el.university_name}</span>
+                    <span>{el.university_name || 'University'}</span>
                   </p>
                 </div>
 
@@ -494,22 +506,21 @@ export default function SuperAdminElectionsPage() {
                     <span className="text-[#717a6d]">Scope</span>
                     <span className="font-bold text-[#1b1c1a]">{el.scope}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#717a6d]">App Window</span>
-                    <span className="font-semibold text-[#41493e]">
-                      {el.app_start} - {el.app_end}
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#717a6d] shrink-0">App Window</span>
+                    <span className="font-semibold text-[#41493e] truncate">
+                      {appStart} - {appEnd}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#717a6d]">Voting Window</span>
-                    <span className="font-semibold text-[#41493e]">
-                      {el.voting_start}
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#717a6d] shrink-0">Voting Start</span>
+                    <span className="font-semibold text-[#41493e] truncate">
+                      {el.voting_start ? new Date(el.voting_start).toLocaleString() : 'TBD'}
                     </span>
                   </div>
                 </div>
 
-                {/* Privacy Rule Notice for Ongoing */}
-                {el.status === 'ongoing' && (
+                {effStatus === 'active' && (
                   <div className="p-3 bg-[#e0f2f1] border border-[#26a69a]/40 rounded-xl text-xs flex items-center space-x-2 text-[#004d40]">
                     <Lock className="w-4 h-4 text-[#00450d] shrink-0" />
                     <span className="italic text-[11px]">
@@ -518,20 +529,18 @@ export default function SuperAdminElectionsPage() {
                   </div>
                 )}
 
-                {/* Final Turnout for Closed */}
-                {el.status === 'closed' && (
+                {effStatus === 'closed' && (
                   <div className="p-3 bg-[#f4f4f0] rounded-xl text-xs flex justify-between items-center">
-                    <span className="text-[#717a6d]">Final Turnout</span>
+                    <span className="text-[#717a6d]">Results Status</span>
                     <span className="font-extrabold text-[#00450d]">
-                      {el.turnout || '68.4%'}
+                      {el.results_submitted ? 'Submitted' : 'Closed'}
                     </span>
                   </div>
                 )}
               </div>
 
-              {/* Action Buttons Footer */}
               <div className="pt-6 flex items-center space-x-2">
-                {el.status === 'ongoing' && (
+                {effStatus === 'active' && (
                   <>
                     <button
                       onClick={() => router.push(`/superadmin/reports?election_id=${el.id}`)}
@@ -549,7 +558,7 @@ export default function SuperAdminElectionsPage() {
                   </>
                 )}
 
-                {el.status === 'upcoming' && (
+                {effStatus === 'upcoming' && (
                   <button
                     onClick={(e) => handleOpenEditModal(el, e)}
                     className="w-full h-10 bg-[#00450d] text-white font-bold text-xs rounded-xl hover:bg-[#006017] transition-all shadow-xs flex items-center justify-center space-x-1.5"
@@ -559,7 +568,7 @@ export default function SuperAdminElectionsPage() {
                   </button>
                 )}
 
-                {el.status === 'closed' && (
+                {effStatus === 'closed' && (
                   <>
                     <button
                       onClick={(e) => handleDownloadResults(el, e)}
@@ -577,7 +586,8 @@ export default function SuperAdminElectionsPage() {
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
 
           {/* Create New Placeholder Card */}
           <button

@@ -23,22 +23,14 @@ export default function SuperAdminDashboardPage() {
   const router = useRouter();
 
   const [metrics, setMetrics] = useState({
-    total_admins: 1,
-    total_voters: 2,
-    approved_candidates: 1,
-    active_elections: 1,
-    university_name: 'COMSATS University',
+    total_admins: 0,
+    total_voters: 0,
+    approved_candidates: 0,
+    active_elections: 0,
+    university_name: 'E-Election System',
   });
 
-  const [elections, setElections] = useState([
-    {
-      id: 1,
-      title: 'University Executive Union Election 2026',
-      position_title: 'President',
-      status: 'active',
-      scope_type: 'all_departments',
-    },
-  ]);
+  const [elections, setElections] = useState([]);
 
   useEffect(() => {
     fetchDashboardStats();
@@ -78,6 +70,14 @@ export default function SuperAdminDashboardPage() {
       if (settingsRes.data?.settings?.university_name) {
         setMetrics((prev) => ({ ...prev, university_name: settingsRes.data.settings.university_name }));
       }
+    } catch (e) {}
+
+    try {
+      const elecRes = await axios.get(`${API_BASE_URL}/elections`);
+      const list = elecRes.data?.elections || [];
+      setElections(list);
+      const activeCount = list.filter((el) => (el.calculated_status || el.status) === 'active').length;
+      setMetrics((prev) => ({ ...prev, active_elections: activeCount }));
     } catch (e) {}
   };
 

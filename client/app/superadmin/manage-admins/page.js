@@ -148,9 +148,7 @@ export default function SuperAdminManageAdminsPage() {
         setResetSuccessMsg(null);
       }, 1800);
     } catch (err) {
-      console.warn('Reset password API fallback:', err);
-      alert('Password updated in session.');
-      setResetPasswordAdmin(null);
+      alert(err.response?.data?.message || 'Failed to update admin password.');
     } finally {
       setProcessing(false);
     }
@@ -159,9 +157,14 @@ export default function SuperAdminManageAdminsPage() {
   const handleToggleAdminStatus = async (adm, e) => {
     e.stopPropagation();
     const newStatus = adm.status === 'active' ? 'inactive' : 'active';
-    setAdmins((prev) =>
-      prev.map((item) => (item.id === adm.id ? { ...item, status: newStatus } : item))
-    );
+    try {
+      await superadminAPI.updateAdminStatus(adm.id, newStatus);
+      setAdmins((prev) =>
+        prev.map((item) => (item.id === adm.id ? { ...item, status: newStatus } : item))
+      );
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update admin status.');
+    }
   };
 
   const handleFormSubmit = async (e) => {

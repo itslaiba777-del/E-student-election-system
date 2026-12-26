@@ -195,62 +195,71 @@ export default function SuperAdminAcademicStructurePage() {
         if (modalType === 'faculty') {
           const res = await academicStructureAPI.createFaculty({
             university_id: selectedUniId,
+            faculty_name: nodeName,
             name: nodeName,
           });
-          const newFac = res.data.faculty || {
-            id: Date.now(),
-            university_id: selectedUniId,
-            name: nodeName,
-            expanded: true,
-            departments: [],
-          };
-          setFaculties((prev) => [...prev, newFac]);
+          const f = res.data?.faculty;
+          if (f) {
+            const newFac = {
+              ...f,
+              name: f.faculty_name || f.name || nodeName,
+              expanded: true,
+              departments: [],
+            };
+            setFaculties((prev) => [...prev, newFac]);
+          }
         } else if (modalType === 'department') {
           const res = await academicStructureAPI.createDepartment({
             faculty_id: parentId,
+            department_name: nodeName,
             name: nodeName,
           });
-          const newDept = res.data.department || {
-            id: Date.now(),
-            faculty_id: parentId,
-            name: nodeName,
-            expanded: true,
-            programs: [],
-          };
-          setFaculties((prev) =>
-            prev.map((f) =>
-              f.id === parentId
-                ? { ...f, expanded: true, departments: [...f.departments, newDept] }
-                : f
-            )
-          );
+          const d = res.data?.department;
+          if (d) {
+            const newDept = {
+              ...d,
+              name: d.department_name || d.name || nodeName,
+              expanded: true,
+              programs: [],
+            };
+            setFaculties((prev) =>
+              prev.map((f) =>
+                f.id === parentId
+                  ? { ...f, expanded: true, departments: [...f.departments, newDept] }
+                  : f
+              )
+            );
+          }
         } else if (modalType === 'program') {
           const res = await academicStructureAPI.createProgram({
             department_id: parentId,
+            program_name: nodeName,
             name: nodeName,
           });
-          const newProg = res.data.program || {
-            id: Date.now(),
-            department_id: parentId,
-            name: nodeName,
-          };
-          setFaculties((prev) =>
-            prev.map((f) => ({
-              ...f,
-              departments: f.departments.map((d) =>
-                d.id === parentId
-                  ? { ...d, expanded: true, programs: [...d.programs, newProg] }
-                  : d
-              ),
-            }))
-          );
+          const p = res.data?.program;
+          if (p) {
+            const newProg = {
+              ...p,
+              name: p.program_name || p.name || nodeName,
+            };
+            setFaculties((prev) =>
+              prev.map((f) => ({
+                ...f,
+                departments: f.departments.map((d) =>
+                  d.id === parentId
+                    ? { ...d, expanded: true, programs: [...d.programs, newProg] }
+                    : d
+                ),
+              }))
+            );
+          }
         }
       }
+      setIsModalOpen(false);
     } catch (err) {
-      console.warn('Hierarchy save API fallback:', err);
+      alert(err.response?.data?.message || 'Failed to save academic structure item.');
     } finally {
       setProcessing(false);
-      setIsModalOpen(false);
     }
   };
 

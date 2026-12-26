@@ -6,12 +6,12 @@ export default function CandidateRegisterRedirect() {
   const router = useRouter();
 
   useEffect(() => {
-    router.replace('/candidate/register/step-1');
+    router.replace('/');
   }, [router]);
 
   return (
     <div className="text-center py-12 text-xs text-[#717a6d]">
-      Redirecting to Step 1: Candidate Identity Verification...
+      Redirecting to Unified Registration Portal...
     </div>
   );
 }

@@ -10,21 +10,38 @@ export default function Navbar() {
   const [user, setUser] = useState(null);
   const { universityName, logoUrl } = useBranding();
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('user');
-      if (stored) {
-        try {
-          setUser(JSON.parse(stored));
-        } catch (e) {}
-      }
+  const syncUser = () => {
+    if (typeof window === 'undefined') return;
+    const token = localStorage.getItem('token');
+    const stored = localStorage.getItem('user');
+    if (token && stored) {
+      try {
+        setUser(JSON.parse(stored));
+        return;
+      } catch (e) {}
     }
+    setUser(null);
+  };
+
+  useEffect(() => {
+    syncUser();
+  }, [pathname]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (e) => {
+      if (e.key === 'user' || e.key === 'token' || e.key === null) syncUser();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const handleLogout = () => {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      sessionStorage.clear();
+      setUser(null);
       window.location.href = '/';
     }
   };

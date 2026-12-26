@@ -13,22 +13,22 @@ export default function NotFound() {
       if (storedUser) {
         try {
           const user = JSON.parse(storedUser);
-          const role = user.role?.toLowerCase();
+          const role = (user.user_role || user.role || '').toLowerCase();
 
-          if (role === 'student') {
+          if (role === 'student' || role === 'voter' || role === 'candidate') {
             setDashboardUrl('/student/dashboard');
           } else if (role === 'superadmin') {
             setDashboardUrl('/superadmin/dashboard');
-          } else if (role === 'admin' || role?.includes('admin')) {
+          } else if (role === 'admin' || role.includes('admin')) {
             setDashboardUrl('/admin/dashboard');
           } else {
-            setDashboardUrl('/select-university');
+            setDashboardUrl('/');
           }
         } catch (e) {
-          setDashboardUrl('/select-university');
+          setDashboardUrl('/');
         }
       } else {
-        setDashboardUrl('/select-university');
+        setDashboardUrl('/');
       }
     }
   }, []);

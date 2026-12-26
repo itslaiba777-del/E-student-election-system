@@ -1,22 +1,39 @@
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
 
+const isValidRegexPattern = (pattern) => {
+  if (typeof pattern !== 'string' || !pattern.trim() || pattern.length > 200) return false;
+  try {
+    new RegExp(pattern.trim());
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const parsePositiveInt = (val) => {
+  const num = parseInt(val, 10);
+  return Number.isInteger(num) && num > 0 ? num : null;
+};
+
 /**
  * SuperAdmin Dashboard Overview across system
  */
 const getSuperadminDashboard = async (req, res) => {
   try {
-    const totalUniversities = await db.query('SELECT COUNT(*) FROM universities');
-    const totalAdmins = await db.query('SELECT COUNT(*) FROM admins');
-    const totalStudents = await db.query('SELECT COUNT(*) FROM voters');
-    const totalElections = await db.query('SELECT COUNT(*) FROM elections');
+    const [totalUniversities, totalAdmins, totalStudents, totalElections] = await Promise.all([
+      db.query('SELECT COUNT(*) FROM universities'),
+      db.query('SELECT COUNT(*) FROM admins'),
+      db.query('SELECT COUNT(*) FROM voters'),
+      db.query('SELECT COUNT(*) FROM elections'),
+    ]);
 
     return res.status(200).json({
       metrics: {
-        universities: parseInt(totalUniversities.rows[0].count, 10),
-        admins: parseInt(totalAdmins.rows[0].count, 10),
-        students: parseInt(totalStudents.rows[0].count, 10),
-        elections: parseInt(totalElections.rows[0].count, 10),
+        universities: parseInt(totalUniversities.rows?.[0]?.count || '0', 10),
+        admins: parseInt(totalAdmins.rows?.[0]?.count || '0', 10),
+        students: parseInt(totalStudents.rows?.[0]?.count || '0', 10),
+        elections: parseInt(totalElections.rows?.[0]?.count || '0', 10),
       },
     });
   } catch (error) {
@@ -26,7 +43,7 @@ const getSuperadminDashboard = async (req, res) => {
 };
 
 /**
- * Create Admin Account with Granular Permissions & Default Password (firstname123)
+ * Create Admin Account with Granular Permissions (no fake 201 on failure)
  */
 const createAdmin = async (req, res) => {
   try {
@@ -34,92 +51,101 @@ const createAdmin = async (req, res) => {
       name,
       email,
       password,
-      level, // 'university', 'faculty', 'department'
+      level,
       university_id = 1,
       faculty_id,
       department_id,
       permissions = {},
-    } = req.body;
+    } = req.body || {};
 
     if (!name || !email || !level) {
       return res.status(400).json({ message: 'Name, email, and level are required.' });
     }
-
     if (!['university', 'faculty', 'department'].includes(level)) {
       return res.status(400).json({ message: 'Invalid admin level specified.' });
     }
 
-    // Determine default username & password: firstname + '123'
-    const firstName = name.trim().split(' ')[0];
-    const defaultPassword = password && password.trim() ? password.trim() : `${firstName.toLowerCase()}123`;
+    const cleanEmail = email.toLowerCase().trim();
+    const cleanName = name.trim();
+    const customPassword = typeof password === 'string' && password.trim() ? password.trim() : null;
+    if (customPassword && customPassword.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
+    }
 
-    // Check email uniqueness
-    const existing = await db.query('SELECT id FROM admins WHERE email = $1', [email.toLowerCase().trim()]);
+    const firstName = cleanName.split(' ')[0];
+    const finalPassword = customPassword || `${firstName.toLowerCase()}123`;
+
+    const existing = await db.query('SELECT id FROM admins WHERE LOWER(email) = $1', [cleanEmail]);
     if (existing.rows && existing.rows.length > 0) {
       return res.status(400).json({ message: 'Admin email already in use.' });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const password_hash = await bcrypt.hash(defaultPassword, salt);
+    const password_hash = await bcrypt.hash(finalPassword, 10);
 
-    const adminQuery = `
-      INSERT INTO admins (name, email, password_hash, level, university_id, faculty_id, department_id, status)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
-      RETURNING id, name, email, level, university_id, faculty_id, department_id, status
-    `;
-    const adminValues = [
-      name.trim(),
-      email.toLowerCase().trim(),
-      password_hash,
-      level,
-      university_id || 1,
-      level !== 'university' ? faculty_id || null : null,
-      level === 'department' ? department_id || null : null,
+    const adminRes = await db.query(
+      `INSERT INTO admins (name, email, password_hash, level, university_id, faculty_id, department_id, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
+       RETURNING id, name, email, level, university_id, faculty_id, department_id, status`,
+      [
+        cleanName,
+        cleanEmail,
+        password_hash,
+        level,
+        parsePositiveInt(university_id) || 1,
+        level !== 'university' ? parsePositiveInt(faculty_id) || null : null,
+        level === 'department' ? parsePositiveInt(department_id) || null : null,
+      ]
+    );
+
+    if (!adminRes.rows || adminRes.rows.length === 0) {
+      return res.status(500).json({ message: 'Failed to create admin record in database.' });
+    }
+
+    const newAdmin = adminRes.rows[0];
+    const permValues = [
+      newAdmin.id,
+      Boolean(permissions.can_view_candidates),
+      Boolean(permissions.can_approve_candidates),
+      Boolean(permissions.can_view_students),
+      Boolean(permissions.can_approve_students),
+      Boolean(permissions.can_view_results),
+      Boolean(permissions.can_submit_results),
+      Boolean(permissions.can_extend_voting_time),
     ];
 
-    const adminRes = await db.query(adminQuery, adminValues);
-    const newAdmin = adminRes.rows && adminRes.rows.length > 0 ? adminRes.rows[0] : {
-      id: Date.now(),
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
-      level,
-      university_id: university_id || 1,
-      faculty_id: faculty_id || null,
-      department_id: department_id || null,
-      status: 'active',
+    let permRecord = {
+      can_view_candidates: permValues[1],
+      can_approve_candidates: permValues[2],
+      can_view_students: permValues[3],
+      can_approve_students: permValues[4],
+      can_view_results: permValues[5],
+      can_submit_results: permValues[6],
+      can_extend_voting_time: permValues[7],
     };
 
-    // Insert granular permissions
-    let permRecord = permissions;
     try {
-      const permQuery = `
-        INSERT INTO admin_permissions (
-          admin_id, can_view_candidates, can_approve_candidates, can_view_students,
-          can_approve_students, can_view_results, can_submit_results, can_extend_voting_time
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING *
-      `;
-      const permValues = [
-        newAdmin.id,
-        permissions.can_view_candidates !== undefined ? !!permissions.can_view_candidates : true,
-        permissions.can_approve_candidates !== undefined ? !!permissions.can_approve_candidates : true,
-        permissions.can_view_students !== undefined ? !!permissions.can_view_students : true,
-        permissions.can_approve_students !== undefined ? !!permissions.can_approve_students : true,
-        permissions.can_view_results !== undefined ? !!permissions.can_view_results : true,
-        permissions.can_submit_results !== undefined ? !!permissions.can_submit_results : true,
-        permissions.can_extend_voting_time !== undefined ? !!permissions.can_extend_voting_time : true,
-      ];
-      const permRes = await db.query(permQuery, permValues);
+      const permRes = await db.query(
+        `INSERT INTO admin_permissions (
+           admin_id, can_view_candidates, can_approve_candidates, can_view_students,
+           can_approve_students, can_view_results, can_submit_results, can_extend_voting_time
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING *`,
+        permValues
+      );
       if (permRes.rows && permRes.rows.length > 0) permRecord = permRes.rows[0];
-    } catch (permErr) {}
+    } catch (permErr) {
+      console.warn('Admin permissions insert warning:', permErr.message);
+    }
 
     return res.status(201).json({
-      message: `Admin account created successfully. Default password: ${defaultPassword}`,
+      message: customPassword
+        ? 'Admin account created successfully.'
+        : 'Admin account created successfully with a default initial password. Please change it after first login.',
       admin: {
         ...newAdmin,
         username: firstName.toLowerCase(),
-        default_password: defaultPassword,
+        ...(customPassword ? {} : { default_password: finalPassword }),
         permissions: permRecord,
       },
     });
@@ -130,26 +156,60 @@ const createAdmin = async (req, res) => {
 };
 
 /**
- * SuperAdmin Change/Reset Admin Password
+ * SuperAdmin Toggle Admin Status (Persisted to DB)
+ */
+const updateAdminStatus = async (req, res) => {
+  try {
+    const adminId = parsePositiveInt(req.params.id);
+    const { status } = req.body || {};
+
+    if (!adminId) {
+      return res.status(400).json({ message: 'Valid admin ID is required.' });
+    }
+    if (!['active', 'inactive', 'suspended'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid status. Allowed: active, inactive, suspended.' });
+    }
+
+    const result = await db.query(
+      'UPDATE admins SET status = $1 WHERE id = $2 RETURNING id, name, email, status',
+      [status, adminId]
+    );
+    if (!result.rows || result.rows.length === 0) {
+      return res.status(404).json({ message: 'Admin account not found.' });
+    }
+
+    return res.status(200).json({
+      message: `Admin status updated to '${status}'.`,
+      admin: result.rows[0],
+    });
+  } catch (error) {
+    console.error('Update admin status error:', error);
+    return res.status(500).json({ message: 'Server error updating admin status.' });
+  }
+};
+
+/**
+ * SuperAdmin Change/Reset Admin Password (min 6 chars)
  */
 const updateAdminPassword = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { new_password } = req.body;
+    const adminId = parsePositiveInt(req.params.id);
+    const { new_password } = req.body || {};
 
-    if (!new_password || new_password.trim().length < 4) {
-      return res.status(400).json({ message: 'New password must be at least 4 characters long.' });
+    if (!adminId) {
+      return res.status(400).json({ message: 'Valid admin ID is required.' });
+    }
+    if (typeof new_password !== 'string' || new_password.trim().length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters long.' });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const password_hash = await bcrypt.hash(new_password.trim(), salt);
-
+    const password_hash = await bcrypt.hash(new_password.trim(), 10);
     const result = await db.query(
       'UPDATE admins SET password_hash = $1 WHERE id = $2 RETURNING id, name, email',
-      [password_hash, id]
+      [password_hash, adminId]
     );
 
-    if (result.rows.length === 0) {
+    if (!result.rows || result.rows.length === 0) {
       return res.status(404).json({ message: 'Admin account not found.' });
     }
 
@@ -189,22 +249,34 @@ const getAllAdmins = async (req, res) => {
 };
 
 /**
- * Get Public System Settings & Branding
+ * Get Public System Settings & Branding (limited non-secret branding fields for public callers)
  */
 const getSystemSettings = async (req, res) => {
   try {
     const result = await db.query('SELECT * FROM system_settings ORDER BY id ASC LIMIT 1');
-    if (result.rows.length === 0) {
+    if (!result.rows || result.rows.length === 0) {
       return res.status(200).json({
         settings: {
-          university_name: 'COMSATS University',
-          campus_name: 'Main Campus',
-          logo_url: '/uploads/default-logo.png',
+          university_name: '',
+          campus_name: '',
+          logo_url: '',
           registration_number_pattern: '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
         },
       });
     }
-    return res.status(200).json({ settings: result.rows[0] });
+    const s = result.rows[0];
+    // Return full settings only to authenticated superadmin; public gets branding fields only
+    if (req.user?.role === 'superadmin') {
+      return res.status(200).json({ settings: s });
+    }
+    return res.status(200).json({
+      settings: {
+        university_name: s.university_name || '',
+        campus_name: s.campus_name || '',
+        logo_url: s.logo_url || '',
+        registration_number_pattern: s.registration_number_pattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
+      },
+    });
   } catch (error) {
     console.error('Get system settings error:', error);
     return res.status(500).json({ message: 'Server error fetching system settings.' });
@@ -222,7 +294,11 @@ const updateSystemSettings = async (req, res) => {
       registration_number_pattern,
       support_email,
       emergency_phone,
-    } = req.body;
+    } = req.body || {};
+
+    if (registration_number_pattern && !isValidRegexPattern(registration_number_pattern)) {
+      return res.status(400).json({ message: 'Invalid registration number regular expression pattern.' });
+    }
 
     let logo_url = null;
     if (req.file) {
@@ -232,17 +308,17 @@ const updateSystemSettings = async (req, res) => {
     const check = await db.query('SELECT id FROM system_settings ORDER BY id ASC LIMIT 1');
 
     let updated;
-    if (check.rows.length === 0) {
+    if (!check.rows || check.rows.length === 0) {
       updated = await db.query(
         `INSERT INTO system_settings (university_name, campus_name, logo_url, registration_number_pattern, support_email, emergency_phone)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
         [
-          university_name || 'COMSATS University',
-          campus_name || 'Main Campus',
-          logo_url || '/uploads/default-logo.png',
-          registration_number_pattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
-          support_email || 'support@comsats.edu.pk',
-          emergency_phone || '+92 (51) 9247000',
+          university_name ? university_name.trim() : '',
+          campus_name ? campus_name.trim() : '',
+          logo_url || '',
+          registration_number_pattern ? registration_number_pattern.trim() : '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
+          support_email ? support_email.trim() : '',
+          emergency_phone ? emergency_phone.trim() : '',
         ]
       );
     } else {
@@ -258,25 +334,28 @@ const updateSystemSettings = async (req, res) => {
              updated_at = NOW()
          WHERE id = $7 RETURNING *`,
         [
-          university_name ? university_name.trim() : null,
-          campus_name ? campus_name.trim() : null,
+          university_name !== undefined && university_name !== '' ? university_name.trim() : null,
+          campus_name !== undefined && campus_name !== '' ? campus_name.trim() : null,
           logo_url,
-          registration_number_pattern ? registration_number_pattern.trim() : null,
-          support_email ? support_email.trim() : null,
-          emergency_phone ? emergency_phone.trim() : null,
+          registration_number_pattern && registration_number_pattern.trim() ? registration_number_pattern.trim() : null,
+          support_email && support_email.trim() ? support_email.trim() : null,
+          emergency_phone && emergency_phone.trim() ? emergency_phone.trim() : null,
           id,
         ]
       );
     }
 
-    // Also update universities table primary row (ID 1)
-    if (university_name) {
-      await db.query(
-        `INSERT INTO universities (id, university_name, logo_url)
-         VALUES (1, $1, $2)
-         ON CONFLICT (id) DO UPDATE SET university_name = $1, logo_url = COALESCE($2, universities.logo_url)`,
-        [university_name.trim(), logo_url]
-      );
+    if (university_name && university_name.trim()) {
+      try {
+        await db.query(
+          `INSERT INTO universities (id, university_name, logo_url)
+           VALUES (1, $1, $2)
+           ON CONFLICT (id) DO UPDATE SET university_name = $1, logo_url = COALESCE($2, universities.logo_url)`,
+          [university_name.trim(), logo_url]
+        );
+      } catch (syncErr) {
+        console.warn('University branding sync warning:', syncErr.message);
+      }
     }
 
     return res.status(200).json({
@@ -295,8 +374,10 @@ const updateSystemSettings = async (req, res) => {
 const getAllStudents = async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT v.id, v.full_name, v.father_name, v.email, v.cnic, v.registration_number, v.mobile_number, v.profile_image_url, v.batch, v.semester, 'voter' as user_role, v.status, v.created_at,
-              u.university_name, d.department_name, p.program_name
+      `SELECT v.id, v.full_name, v.father_name, v.email, v.cnic, v.registration_number, v.mobile_number,
+              v.profile_image_url, v.batch, v.semester, 'voter' as user_role, v.status, v.created_at,
+              u.university_name, d.department_name, p.program_name,
+              (v.face_encoding IS NOT NULL AND v.face_encoding != '') AS has_biometrics
        FROM voters v
        LEFT JOIN universities u ON v.university_id = u.id
        LEFT JOIN departments d ON v.department_id = d.id
@@ -334,6 +415,7 @@ const getApprovedCandidates = async (req, res) => {
 module.exports = {
   getSuperadminDashboard,
   createAdmin,
+  updateAdminStatus,
   updateAdminPassword,
   getAllAdmins,
   getSystemSettings,

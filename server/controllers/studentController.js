@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
 const validateRegistrationNumber = require('../utils/validateRegistrationNumber');
+const { parseFaceDescriptor } = require('../utils/faceRecognition');
 
 /**
  * Step 1: Verify Student Eligibility against official student_records table and University Pattern
@@ -83,30 +84,63 @@ const verifyEligibility = async (req, res) => {
 };
 
 const { sendOtpEmail } = require('../utils/sendEmail');
-
-// In-memory OTP storage fallback
-const otpStore = new Map();
+const {
+  isValidEmail,
+  normalizeEmail,
+  getOtpConfig,
+  getSecondsUntil,
+  getResendAvailableIn,
+  verifyOtpHash,
+  verifyTokenHash,
+  getLatestOtpRecord,
+  createAndStoreOtp,
+  deleteOtpRecordById,
+  incrementOtpAttempts,
+  createVerificationSession,
+  consumeVerificationToken,
+} = require('../utils/otpService');
 
 /**
- * Send OTP Code to Student Email
+ * Send OTP Code to Student Email (DB-backed, hashed, rate-limited)
  */
 const sendOtp = async (req, res) => {
   try {
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ message: 'Email address is required.' });
+    const { email } = req.body || {};
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ message: 'A valid email address is required.' });
     }
 
-    const cleanEmail = email.trim();
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = Date.now() + 5 * 60 * 1000; // 5 mins expiration
+    const cleanEmail = normalizeEmail(email);
 
-    otpStore.set(cleanEmail.toLowerCase(), { code: otpCode, expiresAt });
+    // Enforce resend cooldown
+    const existing = await getLatestOtpRecord({ purpose: 'register', identifier: cleanEmail });
+    if (existing) {
+      const retryAfter = getResendAvailableIn(existing.last_sent_at);
+      if (retryAfter > 0) {
+        return res.status(429).json({
+          message: `Please wait ${retryAfter} second(s) before requesting a new OTP.`,
+          retry_after_seconds: retryAfter,
+          expires_in_seconds: getSecondsUntil(existing.expires_at),
+          max_attempts: Number(existing.max_attempts) || 3,
+          remaining_attempts: Math.max(0, (Number(existing.max_attempts) || 3) - (Number(existing.attempts) || 0)),
+        });
+      }
+    }
+
+    const { expiryMinutes, maxAttempts } = await getOtpConfig();
+    const created = await createAndStoreOtp({
+      purpose: 'register',
+      identifier: cleanEmail,
+      email: cleanEmail,
+      expiryMinutes,
+      maxAttempts,
+    });
 
     try {
-      await sendOtpEmail(cleanEmail, otpCode);
+      await sendOtpEmail(cleanEmail, created.otpCode, expiryMinutes);
     } catch (mailErr) {
-      console.error('❌ Failed to send OTP email:', mailErr);
+      await deleteOtpRecordById(created.id);
+      console.error('❌ Failed to send registration OTP email:', mailErr.message);
       return res.status(500).json({
         message: mailErr.message || 'Failed to send OTP to your email address.',
       });
@@ -114,6 +148,11 @@ const sendOtp = async (req, res) => {
 
     return res.status(200).json({
       message: `OTP sent successfully to ${cleanEmail}. Please check your inbox (or spam folder).`,
+      expires_in_seconds: created.expiresInSeconds,
+      expiry_minutes: created.expiryMinutes,
+      max_attempts: created.maxAttempts,
+      remaining_attempts: created.remainingAttempts,
+      resend_available_in: created.resendAvailableIn,
     });
   } catch (error) {
     console.error('Send OTP error:', error);
@@ -122,31 +161,78 @@ const sendOtp = async (req, res) => {
 };
 
 /**
- * Verify OTP Code
+ * Verify OTP Code (DB-backed, constant-time hash match, attempt-limited, issues single-use verification token)
  */
 const verifyOtp = async (req, res) => {
   try {
-    const { email, otp_code } = req.body;
-    if (!email || !otp_code) {
-      return res.status(400).json({ message: 'Email and OTP code are required.' });
+    const { email, otp_code } = req.body || {};
+    if (!isValidEmail(email) || typeof otp_code !== 'string') {
+      return res.status(400).json({ message: 'Valid email and 6-digit OTP code are required.' });
     }
 
-    const record = otpStore.get(email.toLowerCase().trim());
+    const cleanEmail = normalizeEmail(email);
+    const cleanCode = otp_code.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return res.status(400).json({ message: 'OTP code must be exactly 6 digits.' });
+    }
+
+    const record = await getLatestOtpRecord({ purpose: 'register', identifier: cleanEmail });
     if (!record) {
       return res.status(400).json({ message: 'No OTP record found. Please request a new OTP.' });
     }
 
-    if (Date.now() > record.expiresAt) {
-      otpStore.delete(email.toLowerCase().trim());
-      return res.status(400).json({ message: 'OTP has expired. Please request a new code.' });
+    const maxAttempts = Number(record.max_attempts) || 3;
+    const currentAttempts = Number(record.attempts) || 0;
+
+    if (record.locked_at || currentAttempts >= maxAttempts) {
+      return res.status(429).json({
+        message: 'Maximum OTP attempts exceeded. Please request a new verification code.',
+        remaining_attempts: 0,
+        max_attempts: maxAttempts,
+        locked: true,
+        retry_after_seconds: getResendAvailableIn(record.last_sent_at),
+      });
     }
 
-    if (record.code !== otp_code.trim()) {
-      return res.status(400).json({ message: 'Invalid OTP code. Please try again.' });
+    if (record.verified_at) {
+      return res.status(400).json({
+        message: 'This OTP code has already been verified. Please continue registration or request a new code.',
+      });
     }
 
-    otpStore.delete(email.toLowerCase().trim());
-    return res.status(200).json({ message: 'OTP verified successfully.' });
+    if (getSecondsUntil(record.expires_at) <= 0) {
+      return res.status(400).json({
+        message: 'OTP has expired. Please request a new code.',
+        expired: true,
+        resend_available_in: getResendAvailableIn(record.last_sent_at),
+      });
+    }
+
+    if (!verifyOtpHash(cleanCode, cleanEmail, record.otp_hash)) {
+      const newAttempts = currentAttempts + 1;
+      const remainingAttempts = Math.max(0, maxAttempts - newAttempts);
+      const lockNow = remainingAttempts === 0;
+      await incrementOtpAttempts(record.id, newAttempts, lockNow);
+
+      return res.status(lockNow ? 429 : 400).json({
+        message: lockNow
+          ? 'Maximum OTP attempts exceeded. Please request a new verification code.'
+          : `Invalid OTP code. ${remainingAttempts} attempt(s) remaining.`,
+        remaining_attempts: remainingAttempts,
+        max_attempts: maxAttempts,
+        locked: lockNow,
+        retry_after_seconds: lockNow ? getResendAvailableIn(record.last_sent_at) : 0,
+      });
+    }
+
+    const session = await createVerificationSession(record.id);
+
+    return res.status(200).json({
+      message: 'OTP verified successfully.',
+      verified: true,
+      otp_verification_token: session.token,
+      token_expires_at: session.tokenExpiresAt,
+    });
   } catch (error) {
     console.error('Verify OTP error:', error);
     return res.status(500).json({ message: 'Server error during OTP verification.' });
@@ -183,11 +269,33 @@ const registerStudent = async (req, res) => {
     if (!university_id || !cnic || !registration_number || !email || !password) {
       return res.status(400).json({ message: 'University, CNIC, Registration Number, Email, and Password are required.' });
     }
+    if (typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
+    }
 
     const trimmedCnic = cnic.trim();
     const trimmedReg = registration_number.trim();
-    const trimmedEmail = email.toLowerCase().trim();
+    const trimmedEmail = normalizeEmail(email);
     const role = (user_role && ['voter', 'candidate'].includes(user_role)) ? user_role : 'voter';
+
+    // STRICT: Require server-verified email OTP token before registration
+    const providedOtpToken = req.body.otp_verification_token || req.headers['x-otp-token'];
+    const otpRec = await getLatestOtpRecord({ purpose: 'register', identifier: trimmedEmail });
+    const hasValidOtpSession =
+      otpRec &&
+      otpRec.verified_at &&
+      !otpRec.used_at &&
+      otpRec.verification_token_hash &&
+      getSecondsUntil(otpRec.token_expires_at) > 0 &&
+      typeof providedOtpToken === 'string' &&
+      verifyTokenHash(providedOtpToken, otpRec.verification_token_hash);
+
+    if (!hasValidOtpSession) {
+      return res.status(403).json({
+        message: 'Email OTP verification is required before completing registration. Please verify your email first.',
+        requires_otp: true,
+      });
+    }
 
     // Check dynamic candidate CGPA criteria set by Admin for the election
     if (role === 'candidate') {
@@ -216,10 +324,10 @@ const registerStudent = async (req, res) => {
         console.warn('Could not read election min_cgpa_criteria:', err);
       }
 
-      const numCgpa = parseFloat(cgpa || '0');
-      if (numCgpa < minCgpa) {
+      const numCgpa = parseFloat(cgpa);
+      if (!Number.isFinite(numCgpa) || numCgpa < 0 || numCgpa > 4 || numCgpa < minCgpa) {
         return res.status(400).json({
-          message: `Ineligible for candidate registration. Your CGPA (${numCgpa}) is below the required threshold (${minCgpa}).`,
+          message: `Ineligible for candidate registration. Your CGPA (${cgpa || 'N/A'}) is invalid or below the required threshold (${minCgpa}).`,
           eligible_as_voter: true,
         });
       }
@@ -259,18 +367,26 @@ const registerStudent = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const password_hash = await bcrypt.hash(password, salt);
 
-    // Parse base64 image & descriptor vector
+    // Parse base64 image & strictly validate 128-dim facial descriptor vector
     let profileImageUrl = null;
     let faceDescriptorToStore = face_encoding;
     let base64Image = req.body.photo_url || null;
 
-    if (typeof face_encoding === 'object' && face_encoding !== null) {
+    if (typeof face_encoding === 'object' && face_encoding !== null && !Array.isArray(face_encoding)) {
       if (face_encoding.image) base64Image = face_encoding.image;
       if (face_encoding.descriptor) faceDescriptorToStore = face_encoding.descriptor;
     } else if (typeof face_encoding === 'string' && face_encoding.startsWith('data:image')) {
       base64Image = face_encoding;
       faceDescriptorToStore = null;
     }
+
+    const validatedDescriptor = parseFaceDescriptor(faceDescriptorToStore);
+    if (!validatedDescriptor) {
+      return res.status(400).json({
+        message: 'A valid 128-point facial biometric scan is required to complete registration.',
+      });
+    }
+    faceDescriptorToStore = validatedDescriptor;
 
     if (base64Image && base64Image.startsWith('data:image')) {
       try {
@@ -333,10 +449,10 @@ const registerStudent = async (req, res) => {
       `;
       const candValues = [
         full_name ? full_name.trim() : 'Candidate',
-        resolvedFatherName || 'Muhammad Akram',
+        resolvedFatherName || null,
         trimmedCnic,
         trimmedReg,
-        resolvedMobileNumber || '03096932637',
+        resolvedMobileNumber || null,
         trimmedEmail,
         password_hash,
         university_id,
@@ -370,10 +486,10 @@ const registerStudent = async (req, res) => {
       `;
       const voterValues = [
         full_name ? full_name.trim() : 'Voter User',
-        resolvedFatherName || 'Muhammad Akram',
+        resolvedFatherName || null,
         trimmedCnic,
         trimmedReg,
-        resolvedMobileNumber || '03096932637',
+        resolvedMobileNumber || null,
         trimmedEmail,
         password_hash,
         university_id,
@@ -390,6 +506,9 @@ const registerStudent = async (req, res) => {
       const result = await db.query(insertVoterQuery, voterValues);
       newStudent = { ...result.rows[0], user_role: 'voter' };
     }
+
+    // Consume OTP verification token so it cannot be reused
+    await consumeVerificationToken(otpRec.id);
 
     return res.status(201).json({
       message: `${role === 'candidate' ? 'Candidate nomination' : 'Voter'} registered successfully. You can now log in.`,
@@ -463,9 +582,6 @@ const getProfile = async (req, res) => {
         }
       } catch (e) {}
     }
-
-    if (!student.father_name) student.father_name = 'Muhammad Akram';
-    if (!student.mobile_number) student.mobile_number = '03096932637';
 
     return res.status(200).json({ student });
   } catch (error) {

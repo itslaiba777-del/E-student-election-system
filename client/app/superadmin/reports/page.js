@@ -58,8 +58,9 @@ export default function SuperAdminReportsPage() {
   );
   const [selectedScope, setSelectedScope] = useState('all');
 
-  const currentElection = elections.find((e) => e.id === selectedElectionId) || elections[0];
-  const isElectionClosed = currentElection.status === 'closed';
+  const currentElection = elections.find((e) => Number(e.id) === Number(selectedElectionId)) || elections[0];
+  const currentStatus = String(currentElection?.calculated_status || currentElection?.status || '').toLowerCase();
+  const isElectionClosed = currentStatus === 'closed';
 
   // Analytics Metrics State
   const [metrics, setMetrics] = useState({
@@ -198,12 +199,70 @@ export default function SuperAdminReportsPage() {
 
   const fetchReportData = async (electionId) => {
     try {
-      const res = await voteAPI.getTally(electionId);
-      if (res.data.summary) {
-        setMetrics(res.data.summary);
+      const res = await electionAPI.getResults(electionId);
+      const data = res.data || {};
+      if (data.summary) {
+        setMetrics((prev) => ({
+          ...prev,
+          total_votes: data.summary.total_votes ?? 0,
+          registered_voters: data.summary.registered_voters ?? 0,
+          turnout_percentage: data.summary.turnout_percentage ?? '0%',
+          otp_failures: data.summary.otp_failures ?? 0,
+          face_id_errors: data.summary.face_id_errors ?? 0,
+        }));
+      }
+
+      const rankings = data.rankings || data.results || [];
+      if (Array.isArray(rankings)) {
+        const byDept = new Map();
+        rankings.forEach((r) => {
+          const deptName = r.department_name || 'General Election Candidates';
+          if (!byDept.has(deptName)) byDept.set(deptName, []);
+          byDept.get(deptName).push({
+            id: r.candidate_id || r.id,
+            name: r.candidate_name || r.full_name || 'Candidate',
+            party: r.party || 'Independent',
+            symbol: r.symbol_name || r.party || '—',
+            votes: r.vote_count ?? r.votes ?? 0,
+            percentage: `${r.percentage ?? 0}%`,
+            status: r.is_winner ? 'winner' : 'runner-up',
+          });
+        });
+        setBreakdown([
+          {
+            faculty_id: 1,
+            faculty_name: currentElection?.university_name || 'University Tally',
+            status: 'closed',
+            expanded: true,
+            total_votes: data.total_votes_cast ?? 0,
+            departments: Array.from(byDept.entries()).map(([dept_name, candidates], idx) => ({
+              dept_id: idx + 1,
+              dept_name,
+              candidates,
+            })),
+          },
+        ]);
       }
     } catch (err) {
-      console.warn('Report tally fetch fallback:', err);
+      if (err.response?.status === 403) {
+        setMetrics({
+          total_votes: 0,
+          registered_voters: 0,
+          turnout_percentage: 'Hidden',
+          otp_failures: 0,
+          face_id_errors: 0,
+        });
+        setBreakdown([
+          {
+            faculty_id: 1,
+            faculty_name: currentElection?.title || 'Active Election',
+            status: 'active',
+            expanded: true,
+            total_votes: null,
+            departments: [],
+          },
+        ]);
+      }
     }
   };
 
@@ -471,7 +530,7 @@ export default function SuperAdminReportsPage() {
                   </div>
 
                   <div>
-                    {fac.status === 'ongoing' || !isElectionClosed ? (
+                    {fac.status === 'ongoing' || fac.status === 'active' || !isElectionClosed ? (
                       <span className="px-3 py-1 bg-[#ffdad6] text-[#93000a] text-[10px] font-bold rounded-full flex items-center space-x-1">
                         <Lock className="w-3 h-3" />
                         <span>Restricted / Ongoing</span>
@@ -487,7 +546,7 @@ export default function SuperAdminReportsPage() {
                 {/* Expanded Departments List */}
                 {fac.expanded && (
                   <div className="p-4 space-y-4 bg-white">
-                    {fac.status === 'ongoing' || !isElectionClosed ? (
+                    {fac.status === 'ongoing' || fac.status === 'active' || !isElectionClosed ? (
                       <div className="p-4 bg-[#f4f4f0] rounded-xl text-center text-xs text-[#717a6d] italic">
                         Live feed restricted while voting is in progress for this faculty branch.
                       </div>

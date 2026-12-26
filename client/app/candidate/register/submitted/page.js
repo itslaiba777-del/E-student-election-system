@@ -35,7 +35,7 @@ export default function CandidateRegistrationSubmittedPage() {
           </div>
           <div className="flex justify-between items-center text-[#717a6d]">
             <span>Biometric Security</span>
-            <span className="font-bold text-[#1b1c1a]">Face Hashed & Saved to Git</span>
+            <span className="font-bold text-[#1b1c1a]">Face Biometric Recorded</span>
           </div>
         </div>
 

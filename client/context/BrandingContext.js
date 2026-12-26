@@ -54,9 +54,9 @@ export function BrandingProvider({ children }) {
       : (settings.logo_url ? String(settings.logo_url) : '');
 
   const logoUrl = logoUrlStr
-    ? logoUrlStr.startsWith('http')
+    ? logoUrlStr.startsWith('http://') || logoUrlStr.startsWith('https://')
       ? logoUrlStr
-      : `${SERVER_URL}${logoUrlStr}`
+      : `${SERVER_URL}${logoUrlStr.startsWith('/') ? '' : '/'}${logoUrlStr}`
     : '';
 
   const registrationPattern = typeof settings.registration_number_pattern === 'string'

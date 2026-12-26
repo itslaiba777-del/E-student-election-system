@@ -23,27 +23,41 @@ export default function Step3FaceCapturePage() {
   const { capturedFaceImage, setCapturedFaceImage } = useStudentFlow();
 
   const videoRef = useRef(null);
-  const [stream, setStream] = useState(null);
+  const streamRef = useRef(null);
   const [facingMode, setFacingMode] = useState('user'); // 'user' (front) or 'environment' (back)
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const stopCamera = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsCameraActive(false);
+  };
+
   // Initialize webcam feed
   const startCamera = async (mode = facingMode) => {
     try {
       setCameraError(null);
-      if (stream) {
-        stream.getTracks().forEach((track) => track.stop());
+      stopCamera();
+
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setCameraError('Camera API unavailable. Please use HTTPS or localhost.');
+        return;
       }
 
       const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 640, height: 640, facingMode: mode },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: mode },
         audio: false,
       });
 
-      setStream(mediaStream);
+      streamRef.current = mediaStream;
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
       }
@@ -53,14 +67,6 @@ export default function Step3FaceCapturePage() {
       setCameraError('Unable to access camera. Please allow browser camera permissions.');
       setIsCameraActive(false);
     }
-  };
-
-  const stopCamera = () => {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStream(null);
-    }
-    setIsCameraActive(false);
   };
 
   useEffect(() => {
@@ -74,21 +80,23 @@ export default function Step3FaceCapturePage() {
   const handleSwitchCamera = () => {
     const nextMode = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(nextMode);
-    startCamera(nextMode);
   };
 
   // Capture frame from webcam stream
   const handleCapturePhoto = () => {
-    if (!videoRef.current) return;
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+      setCameraError('Camera frame is not ready yet. Please wait a second and try again.');
+      return;
+    }
 
     const canvas = document.createElement('canvas');
-    canvas.width = 480;
-    canvas.height = 480;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     const ctx = canvas.getContext('2d');
 
-    // Draw video frame centered in canvas
-    ctx.drawImage(videoRef.current, 0, 0, 480, 480);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
 
     setCapturedFaceImage(dataUrl);
     stopCamera();

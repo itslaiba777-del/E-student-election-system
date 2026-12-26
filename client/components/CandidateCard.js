@@ -1,5 +1,14 @@
 'use client';
 import { Check } from 'lucide-react';
+import { SERVER_BASE_URL } from '../lib/api';
+
+const resolveMediaUrl = (url) => {
+  if (!url || typeof url !== 'string') return null;
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  return `${SERVER_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+};
 
 export default function CandidateCard({
   candidate,
@@ -16,6 +25,10 @@ export default function CandidateCard({
     symbol_image_url,
     photo_url,
   } = candidate;
+
+  const resolvedPhotoUrl = resolveMediaUrl(photo_url);
+  const resolvedSymbolUrl = resolveMediaUrl(symbol_image_url);
+  const displayName = full_name || 'Candidate';
 
   return (
     <div
@@ -42,15 +55,15 @@ export default function CandidateCard({
 
           {/* Candidate Avatar */}
           <div className="w-12 h-12 rounded-full overflow-hidden border border-[#c0c9bb] bg-[#e9e8e4] shrink-0">
-            {photo_url ? (
+            {resolvedPhotoUrl ? (
               <img
-                src={photo_url}
-                alt={full_name}
+                src={resolvedPhotoUrl}
+                alt={displayName}
                 className="w-full h-full object-cover"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center font-bold text-[#00450d] text-sm">
-                {full_name.charAt(0)}
+                {displayName.charAt(0).toUpperCase()}
               </div>
             )}
           </div>
@@ -58,9 +71,9 @@ export default function CandidateCard({
 
         {/* Right: Prominent Candidate Symbol Display */}
         <div className="flex flex-col items-center justify-center bg-white border border-[#c0c9bb] rounded-xl px-2.5 py-1.5 shrink-0 shadow-2xs">
-          {symbol_image_url ? (
+          {resolvedSymbolUrl ? (
             <img
-              src={symbol_image_url}
+              src={resolvedSymbolUrl}
               alt={symbol_name || 'Symbol'}
               className="w-7 h-7 object-contain"
             />

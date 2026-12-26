@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import StudentSidebar from '../../../components/StudentSidebar';
-import { candidateAPI, electionAPI } from '../../../lib/api';
+import { candidateAPI, electionAPI, resolveMediaUrl } from '../../../lib/api';
 import {
   Sparkles,
   ShieldCheck,
@@ -564,18 +564,18 @@ export default function CandidateNominationPage() {
             <div className="space-y-2 bg-[#faf9f5] p-4 rounded-2xl border border-[#c0c9bb]">
               <label className="text-xs font-bold text-[#1b1c1a] flex items-center space-x-1.5">
                 <ImageIcon className="w-4 h-4 text-[#00450d]" />
-                <span>Party Symbol Image (GitHub Commit) *</span>
+                <span>Party Symbol Image *</span>
               </label>
               <p className="text-[11px] text-[#717a6d]">
-                Upload your party symbol image. Will be committed to GitHub and shown everywhere via GitHub link.
+                Upload your party symbol image. It will appear on the ballot, Admin, and SuperAdmin views.
               </p>
 
               {existingSymbolUrl && !symbolFile && (
                 <div className="p-2 border border-[#c0c9bb] rounded-xl flex items-center space-x-3 bg-white">
-                  <img src={existingSymbolUrl.startsWith('http') ? existingSymbolUrl : `http://localhost:5000${existingSymbolUrl}`} alt="Symbol" className="w-12 h-12 object-contain rounded-md" />
+                  <img src={resolveMediaUrl(existingSymbolUrl)} alt="Symbol" className="w-12 h-12 object-contain rounded-md" />
                   <div>
                     <span className="text-[11px] text-[#00450d] font-bold block">Party Symbol Saved</span>
-                    <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1.5 py-0.5 rounded font-bold">Committed to GitHub</span>
+                    <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1.5 py-0.5 rounded font-bold">Uploaded</span>
                   </div>
                 </div>
               )}
@@ -594,18 +594,18 @@ export default function CandidateNominationPage() {
             <div className="space-y-2 bg-[#faf9f5] p-4 rounded-2xl border border-[#c0c9bb]">
               <label className="text-xs font-bold text-[#1b1c1a] flex items-center space-x-1.5">
                 <Upload className="w-4 h-4 text-[#00450d]" />
-                <span>Campaign / Ballot Photo (GitHub Commit) *</span>
+                <span>Campaign / Ballot Photo *</span>
               </label>
               <p className="text-[11px] text-[#717a6d]">
-                Upload photo for voting ballot list. Will be committed to GitHub and shown across Admin, SuperAdmin, & Voter list.
+                Upload your photo for the voting ballot list across Admin, SuperAdmin, and Voter views.
               </p>
 
               {existingPhotoUrl && !photoFile && (
                 <div className="p-2 border border-[#c0c9bb] rounded-xl flex items-center space-x-3 bg-white">
-                  <img src={existingPhotoUrl.startsWith('http') ? existingPhotoUrl : `http://localhost:5000${existingPhotoUrl}`} alt="Ballot Photo" className="w-12 h-12 object-cover rounded-full border border-[#00450d]" />
+                  <img src={resolveMediaUrl(existingPhotoUrl)} alt="Ballot Photo" className="w-12 h-12 object-cover rounded-full border border-[#00450d]" />
                   <div>
                     <span className="text-[11px] text-[#00450d] font-bold block">Ballot Photo Saved</span>
-                    <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1.5 py-0.5 rounded font-bold">Committed to GitHub</span>
+                    <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1.5 py-0.5 rounded font-bold">Uploaded</span>
                   </div>
                 </div>
               )}

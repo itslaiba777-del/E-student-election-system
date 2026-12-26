@@ -88,7 +88,22 @@ export default function UnifiedAuthHub() {
 
   const [otpCode, setOtpCode] = useState('');
   const [otpSentMessage, setOtpSentMessage] = useState('');
+  const [otpVerificationToken, setOtpVerificationToken] = useState('');
+  const [otpModalError, setOtpModalError] = useState('');
+  const [otpTimeLeft, setOtpTimeLeft] = useState(0);
+  const [otpResendCooldown, setOtpResendCooldown] = useState(0);
+  const [otpRemainingAttempts, setOtpRemainingAttempts] = useState(null);
+  const [otpMaxAttempts, setOtpMaxAttempts] = useState(null);
   const [faceData, setFaceData] = useState(null);
+
+  useEffect(() => {
+    if (!showOtpModal || (otpTimeLeft <= 0 && otpResendCooldown <= 0)) return;
+    const timer = setInterval(() => {
+      setOtpTimeLeft((prev) => Math.max(0, prev - 1));
+      setOtpResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [showOtpModal, otpTimeLeft > 0, otpResendCooldown > 0]);
 
   const getSelectedDepartmentName = () => {
     const f = faculties.find((item) => String(item.id) === String(regForm.faculty_id));
@@ -315,15 +330,41 @@ export default function UnifiedAuthHub() {
 
   // Helper: Trigger OTP email sending
   const triggerSendOtp = async () => {
+    if (typeof regForm.password !== 'string' || regForm.password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
     setLoading(true);
     setError('');
+    setOtpModalError('');
     setOtpCode('');
+    setOtpVerificationToken('');
     try {
       const res = await studentAPI.sendOtp({ email: regForm.email });
-      setOtpSentMessage(res.data.message || `OTP sent to ${regForm.email}`);
+      const data = res.data || {};
+      setOtpSentMessage(data.message || `OTP sent to ${regForm.email}`);
+      setOtpTimeLeft(typeof data.expires_in_seconds === 'number' ? data.expires_in_seconds : 300);
+      setOtpResendCooldown(typeof data.resend_available_in === 'number' ? data.resend_available_in : 60);
+      setOtpMaxAttempts(typeof data.max_attempts === 'number' ? data.max_attempts : null);
+      setOtpRemainingAttempts(typeof data.remaining_attempts === 'number' ? data.remaining_attempts : null);
       setShowOtpModal(true);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to send OTP code to email.');
+      const data = err.response?.data || {};
+      if (err.response?.status === 429) {
+        if (typeof data.expires_in_seconds === 'number') setOtpTimeLeft(data.expires_in_seconds);
+        if (typeof data.retry_after_seconds === 'number') setOtpResendCooldown(data.retry_after_seconds);
+        if (typeof data.max_attempts === 'number') setOtpMaxAttempts(data.max_attempts);
+        if (typeof data.remaining_attempts === 'number') setOtpRemainingAttempts(data.remaining_attempts);
+        setOtpModalError(data.message || 'Please wait before requesting a new OTP.');
+        setShowOtpModal(true);
+      } else {
+        const msg = data.message || 'Failed to send OTP code to email.';
+        if (showOtpModal) {
+          setOtpModalError(msg);
+        } else {
+          setError(msg);
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -333,15 +374,29 @@ export default function UnifiedAuthHub() {
   const handleVerifyOtpSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setOtpModalError('');
+    if (!/^\d{6}$/.test(otpCode)) {
+      setOtpModalError('Please enter the complete 6-digit numeric OTP code.');
+      return;
+    }
     setLoading(true);
 
     try {
-      await studentAPI.verifyOtp({ email: regForm.email, otp_code: otpCode });
+      const res = await studentAPI.verifyOtp({ email: regForm.email, otp_code: otpCode });
+      if (res.data?.otp_verification_token) {
+        setOtpVerificationToken(res.data.otp_verification_token);
+      }
       setShowOtpModal(false);
       // Next: Face Scan Modal
       setShowFaceModal(true);
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid OTP code.');
+      const data = err.response?.data || {};
+      if (typeof data.remaining_attempts === 'number') setOtpRemainingAttempts(data.remaining_attempts);
+      if (typeof data.max_attempts === 'number') setOtpMaxAttempts(data.max_attempts);
+      if (typeof data.retry_after_seconds === 'number' && data.retry_after_seconds > 0) {
+        setOtpResendCooldown(data.retry_after_seconds);
+      }
+      setOtpModalError(data.message || 'Invalid OTP code.');
     } finally {
       setLoading(false);
     }
@@ -355,8 +410,8 @@ export default function UnifiedAuthHub() {
 
   // Proceed to Profile Summary & Credentials Screen
   const handleProceedToSummary = () => {
-    if (!faceData?.image) {
-      setError('Please click the button to open your camera and capture your picture first.');
+    if (!faceData?.image || !Array.isArray(faceData?.descriptor) || faceData.descriptor.length !== 128) {
+      setError('Please open your camera and complete a valid face scan (1 face detected) first.');
       return;
     }
     setError('');
@@ -375,21 +430,25 @@ export default function UnifiedAuthHub() {
         user_role: targetRole,
         face_encoding: faceData?.descriptor || null,
         photo_url: faceData?.image || null,
+        otp_verification_token: otpVerificationToken,
       };
 
       const res = await studentAPI.register(payload);
+      const savedIdentifier = regForm.registration_number || regForm.email;
+      setOtpVerificationToken('');
+      setRegForm((prev) => ({ ...prev, password: '' }));
       setShowProfileSummaryModal(false);
-      setSuccess(`${targetRole === 'candidate' ? 'Candidate' : 'Voter'} registered successfully!`);
+      setSuccess(`${targetRole === 'candidate' ? 'Candidate' : 'Voter'} registered successfully! Please log in with your credentials.`);
 
-      // Auto-fill login credentials and switch view to Login
+      // Switch to Login with username only (do NOT keep plaintext password in login state)
       setTimeout(() => {
         setViewMode('login');
         setLoginForm({
-          identifier: regForm.registration_number || regForm.email,
-          password: regForm.password,
+          identifier: savedIdentifier,
+          password: '',
         });
-        setSuccess('Registration completed! Your account credentials have been auto-filled for login.');
-      }, 1000);
+        setSuccess('Registration completed! Enter your password to log in.');
+      }, 800);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to finalize registration.');
     } finally {
@@ -487,6 +546,15 @@ export default function UnifiedAuthHub() {
                     )}
                   </button>
                 </div>
+              </div>
+
+              <div className="flex justify-end">
+                <a
+                  href="/student/forgot-password"
+                  className="text-xs font-semibold text-[#1B5E20] hover:underline"
+                >
+                  Forgot Password?
+                </a>
               </div>
 
               <button
@@ -1147,8 +1215,12 @@ export default function UnifiedAuthHub() {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white border border-[#E4E1D5] rounded-2xl p-6 max-w-md w-full shadow-2xl relative">
             <button
-              onClick={() => setShowOtpModal(false)}
+              onClick={() => {
+                setShowOtpModal(false);
+                setOtpModalError('');
+              }}
               className="absolute top-4 right-4 text-[#6B6B60] hover:text-[#2C2C2C]"
+              aria-label="Close OTP modal"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1161,6 +1233,13 @@ export default function UnifiedAuthHub() {
               <p className="text-xs text-[#6B6B60] mt-1">{otpSentMessage}</p>
             </div>
 
+            {otpModalError && (
+              <div className="mb-4 bg-[#D32F2F]/10 border border-[#D32F2F]/30 text-[#D32F2F] rounded-xl p-3 text-xs flex items-start space-x-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{otpModalError}</span>
+              </div>
+            )}
+
             <form onSubmit={handleVerifyOtpSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-[#2C2C2C] mb-1 text-center">
@@ -1168,22 +1247,50 @@ export default function UnifiedAuthHub() {
                 </label>
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   required
                   placeholder="123456"
                   value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   className="w-full text-center text-lg tracking-widest py-2 bg-[#FBFAF6] border border-[#2E7D32] rounded-xl font-mono text-[#1B5E20] focus:outline-none"
                 />
               </div>
 
+              <div className="flex items-center justify-between text-[11px] font-semibold text-[#6B6B60]">
+                <span>
+                  {otpRemainingAttempts !== null && otpMaxAttempts !== null
+                    ? `${otpRemainingAttempts}/${otpMaxAttempts} attempts left`
+                    : 'Single-use code'}
+                </span>
+                <span className={otpTimeLeft <= 0 ? 'text-[#D32F2F]' : 'text-[#1B5E20]'}>
+                  {otpTimeLeft > 0
+                    ? `Expires in ${Math.floor(otpTimeLeft / 60).toString().padStart(2, '0')}:${(otpTimeLeft % 60).toString().padStart(2, '0')}`
+                    : 'Expired'}
+                </span>
+              </div>
+
               <button
                 type="submit"
-                disabled={loading}
-                className="w-full py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] text-white font-bold text-xs rounded-xl shadow transition-all"
+                disabled={loading || otpTimeLeft <= 0 || otpRemainingAttempts === 0}
+                className="w-full py-2.5 bg-[#2E7D32] hover:bg-[#1B5E20] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow transition-all"
               >
                 {loading ? 'Verifying OTP...' : 'Verify OTP & Proceed to Face Scan'}
               </button>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={triggerSendOtp}
+                  disabled={loading || otpResendCooldown > 0}
+                  className="text-xs font-bold text-[#1B5E20] hover:underline disabled:text-[#6B6B60] disabled:no-underline disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {otpResendCooldown > 0
+                    ? `Resend OTP in ${otpResendCooldown}s`
+                    : 'Resend OTP Code'}
+                </button>
+              </div>
             </form>
           </div>
         </div>

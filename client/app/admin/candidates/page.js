@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { candidateAPI, electionAPI } from '../../../lib/api';
+import { candidateAPI, electionAPI, resolveMediaUrl } from '../../../lib/api';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import AccessRestricted from '../../../components/AccessRestricted';
 import {
@@ -256,13 +256,21 @@ export default function AdminCandidatesPage() {
         </div>
 
         <div className="space-y-1 pt-4 border-t border-[#c0c9bb]">
-          <Link
-            href="/admin/dashboard"
-            className="flex items-center space-x-3 px-4 py-2.5 text-[#ba1a1a] hover:bg-[#ffdad6]/40 rounded-xl font-bold text-xs transition-colors"
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                sessionStorage.clear();
+                window.location.href = '/';
+              }
+            }}
+            className="w-full flex items-center space-x-3 px-4 py-2.5 text-[#ba1a1a] hover:bg-[#ffdad6]/40 rounded-xl font-bold text-xs transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>Logout</span>
-          </Link>
+          </button>
         </div>
       </aside>
 
@@ -503,13 +511,13 @@ export default function AdminCandidatesPage() {
                 <div className="relative w-28 h-28 rounded-full border-4 border-[#00450d] shadow-md overflow-hidden bg-[#e9e8e4] flex items-center justify-center">
                   {selectedCandidate.photo_url ? (
                     <img
-                      src={selectedCandidate.photo_url.startsWith('http') ? selectedCandidate.photo_url : `http://localhost:5000${selectedCandidate.photo_url}`}
-                      alt={selectedCandidate.full_name}
+                      src={resolveMediaUrl(selectedCandidate.photo_url)}
+                      alt={selectedCandidate.full_name || 'Candidate'}
                       className="w-full h-full object-cover"
                     />
                   ) : (
                     <span className="font-black text-[#00450d] text-2xl">
-                      {selectedCandidate.full_name.charAt(0)}
+                      {(selectedCandidate.full_name || 'C').charAt(0)}
                     </span>
                   )}
                 </div>
@@ -531,11 +539,11 @@ export default function AdminCandidatesPage() {
                   {selectedCandidate.symbol_image_url && (
                     <div className="px-3 py-1 bg-white border border-[#c0c9bb] rounded-full flex items-center space-x-1.5 text-xs font-bold text-[#1b1c1a]">
                       <img
-                        src={selectedCandidate.symbol_image_url.startsWith('http') ? selectedCandidate.symbol_image_url : `http://localhost:5000${selectedCandidate.symbol_image_url}`}
+                        src={resolveMediaUrl(selectedCandidate.symbol_image_url)}
                         alt="Symbol"
                         className="w-5 h-5 object-contain"
                       />
-                      <span>GitHub Committed Symbol</span>
+                      <span>Election Symbol</span>
                     </div>
                   )}
                 </div>

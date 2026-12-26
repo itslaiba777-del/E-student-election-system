@@ -1,8 +1,20 @@
 const db = require('../config/db');
 
-/**
- * List all universities
- */
+const parsePositiveInt = (val) => {
+  const num = parseInt(val, 10);
+  return Number.isInteger(num) && num > 0 ? num : null;
+};
+
+const isValidRegex = (pattern) => {
+  if (typeof pattern !== 'string' || !pattern.trim() || pattern.length > 200) return false;
+  try {
+    new RegExp(pattern.trim());
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const getUniversities = async (req, res) => {
   try {
     const result = await db.query('SELECT * FROM universities ORDER BY university_name ASC');
@@ -13,14 +25,12 @@ const getUniversities = async (req, res) => {
   }
 };
 
-/**
- * Get university details by ID
- */
 const getUniversityById = async (req, res) => {
   try {
-    const { id } = req.params;
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ message: 'Valid university ID is required.' });
     const result = await db.query('SELECT * FROM universities WHERE id = $1', [id]);
-    if (result.rows.length === 0) {
+    if (!result.rows || result.rows.length === 0) {
       return res.status(404).json({ message: 'University not found.' });
     }
     return res.status(200).json({ university: result.rows[0] });
@@ -30,35 +40,30 @@ const getUniversityById = async (req, res) => {
   }
 };
 
-/**
- * Create a new university
- */
 const createUniversity = async (req, res) => {
   try {
-    const { university_name, registration_number_pattern } = req.body;
-    let logo_url = null;
+    const uniName = (req.body?.university_name || req.body?.name || '').trim();
+    const regPattern = (req.body?.registration_number_pattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$').trim();
+    let logo_url = req.file ? `/uploads/${req.file.filename}` : null;
 
-    if (req.file) {
-      logo_url = `/uploads/${req.file.filename}`;
-    }
-
-    if (!university_name) {
+    if (!uniName) {
       return res.status(400).json({ message: 'University name is required.' });
     }
+    if (!isValidRegex(regPattern)) {
+      return res.status(400).json({ message: 'Invalid registration number regex pattern.' });
+    }
 
-    const defaultPattern = '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$';
-    const query = `
-      INSERT INTO universities (university_name, logo_url, registration_number_pattern)
-      VALUES ($1, $2, $3)
-      RETURNING *
-    `;
-    const values = [
-      university_name.trim(),
-      logo_url,
-      registration_number_pattern ? registration_number_pattern.trim() : defaultPattern,
-    ];
+    const result = await db.query(
+      `INSERT INTO universities (university_name, logo_url, registration_number_pattern)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [uniName, logo_url, regPattern]
+    );
 
-    const result = await db.query(query, values);
+    if (!result.rows || result.rows.length === 0) {
+      return res.status(500).json({ message: 'Failed to create university record.' });
+    }
+
     return res.status(201).json({
       message: 'University created successfully.',
       university: result.rows[0],
@@ -72,8 +77,65 @@ const createUniversity = async (req, res) => {
   }
 };
 
+const updateUniversity = async (req, res) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ message: 'Valid university ID is required.' });
+
+    const uniName = (req.body?.university_name || req.body?.name || '').trim() || null;
+    const regPattern = req.body?.registration_number_pattern ? req.body.registration_number_pattern.trim() : null;
+    const logo_url = req.file ? `/uploads/${req.file.filename}` : null;
+
+    if (regPattern && !isValidRegex(regPattern)) {
+      return res.status(400).json({ message: 'Invalid registration number regex pattern.' });
+    }
+
+    const result = await db.query(
+      `UPDATE universities
+       SET university_name = COALESCE($1, university_name),
+           registration_number_pattern = COALESCE($2, registration_number_pattern),
+           logo_url = COALESCE($3, logo_url),
+           updated_at = NOW()
+       WHERE id = $4
+       RETURNING *`,
+      [uniName, regPattern, logo_url, id]
+    );
+
+    if (!result.rows || result.rows.length === 0) {
+      return res.status(404).json({ message: 'University not found.' });
+    }
+
+    return res.status(200).json({
+      message: 'University updated successfully.',
+      university: result.rows[0],
+    });
+  } catch (error) {
+    console.error('Update university error:', error);
+    return res.status(500).json({ message: 'Server error updating university.' });
+  }
+};
+
+const deleteUniversity = async (req, res) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ message: 'Valid university ID is required.' });
+
+    const result = await db.query('DELETE FROM universities WHERE id = $1 RETURNING id', [id]);
+    if (!result.rows || result.rows.length === 0) {
+      return res.status(404).json({ message: 'University not found.' });
+    }
+
+    return res.status(200).json({ message: 'University deleted successfully.' });
+  } catch (error) {
+    console.error('Delete university error:', error);
+    return res.status(500).json({ message: 'Server error deleting university.' });
+  }
+};
+
 module.exports = {
   getUniversities,
   getUniversityById,
   createUniversity,
+  updateUniversity,
+  deleteUniversity,
 };

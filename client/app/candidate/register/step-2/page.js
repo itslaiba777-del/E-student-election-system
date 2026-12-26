@@ -105,8 +105,8 @@ export default function CandidateStep2NominationPage() {
 
     const candidateStep2Data = {
       full_name: fullName,
-      father_name: fatherName || 'Muhammad Akram',
-      mobile_number: mobileNumber || '03096932637',
+      father_name: fatherName || '',
+      mobile_number: mobileNumber || '',
       email: email,
       password: password,
       department_id: selectedDept,
@@ -163,7 +163,7 @@ export default function CandidateStep2NominationPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Abdullah Akram"
+                    placeholder="e.g. Ali Raza"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full h-10 px-3 bg-[#faf9f5] border border-[#c0c9bb] rounded-lg text-xs"
@@ -174,7 +174,7 @@ export default function CandidateStep2NominationPage() {
                   <label className="block text-xs font-bold text-[#1b1c1a]">Father's Name</label>
                   <input
                     type="text"
-                    placeholder="e.g. Muhammad Akram"
+                    placeholder="e.g. Ahmed Raza"
                     value={fatherName}
                     onChange={(e) => setFatherName(e.target.value)}
                     className="w-full h-10 px-3 bg-[#faf9f5] border border-[#c0c9bb] rounded-lg text-xs"
@@ -185,7 +185,7 @@ export default function CandidateStep2NominationPage() {
                   <label className="block text-xs font-bold text-[#1b1c1a]">Mobile Number</label>
                   <input
                     type="text"
-                    placeholder="03096932637"
+                    placeholder="03XX-XXXXXXX"
                     value={mobileNumber}
                     onChange={(e) => setMobileNumber(e.target.value)}
                     className="w-full h-10 px-3 bg-[#faf9f5] border border-[#c0c9bb] rounded-lg text-xs"

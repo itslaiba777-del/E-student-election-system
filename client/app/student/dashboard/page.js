@@ -20,20 +20,20 @@ import {
   Check,
 } from 'lucide-react';
 
-import { API_BASE_URL, SERVER_BASE_URL } from '../../../lib/api';
+import { API_BASE_URL, resolveMediaUrl } from '../../../lib/api';
 
 export default function StudentDashboardPage() {
   const router = useRouter();
 
   // Student Profile State
   const [student, setStudent] = useState({
-    id: 1,
-    full_name: 'Hamza Ahmed',
-    email: 'hamza@student.edu.pk',
-    cnic: '35202-1234567-1',
-    registration_number: 'FA21-BCS-042',
-    department_name: 'Computer Science',
-    university_name: 'COMSATS University',
+    id: null,
+    full_name: '',
+    email: '',
+    cnic: '',
+    registration_number: '',
+    department_name: '',
+    university_name: '',
     photo_url: '',
     has_voted: false,
   });
@@ -47,6 +47,8 @@ export default function StudentDashboardPage() {
   // Voting 2FA Step Modals: null | 'otp' | 'face' | 'ballot'
   const [votingStep, setVotingStep] = useState(null);
   const [otpCode, setOtpCode] = useState('');
+  const [isVoteLocked, setIsVoteLocked] = useState(false);
+  const [lockoutReason, setLockoutReason] = useState(null);
   const [otpMessage, setOtpMessage] = useState('');
   const [selectedCandidate, setSelectedCandidate] = useState(null);
   const [submittingVote, setSubmittingVote] = useState(false);
@@ -67,8 +69,8 @@ export default function StudentDashboardPage() {
           ...parsed,
           id: parsed.id || prev.id,
           full_name: parsed.full_name || parsed.name || prev.full_name,
-          father_name: parsed.father_name || prev.father_name || 'Muhammad Akram',
-          mobile_number: parsed.mobile_number || prev.mobile_number || '03096932637',
+          father_name: parsed.father_name || prev.father_name || '',
+          mobile_number: parsed.mobile_number || prev.mobile_number || '',
           email: parsed.email || prev.email,
           profile_image_url: parsed.profile_image_url || parsed.photo_url || prev.profile_image_url,
           photo_url: parsed.profile_image_url || parsed.photo_url || prev.photo_url,
@@ -86,23 +88,21 @@ export default function StudentDashboardPage() {
         setStudent((prev) => ({
           ...prev,
           ...fetched,
-          father_name: fetched.father_name || prev.father_name || 'Muhammad Akram',
-          mobile_number: fetched.mobile_number || prev.mobile_number || '03096932637',
+          father_name: fetched.father_name || prev.father_name || '',
+          mobile_number: fetched.mobile_number || prev.mobile_number || '',
           profile_image_url: fetched.profile_image_url || fetched.photo_url || prev.profile_image_url,
           photo_url: fetched.profile_image_url || fetched.photo_url || prev.photo_url,
         }));
-        if (fetched.has_voted) {
-          setHasVoted(true);
-        }
       }
     } catch (e) {}
 
     try {
-      // Fetch active elections
+      // Fetch elections & prefer currently live (active) election
       const elecRes = await axios.get(`${API_BASE_URL}/elections`);
       if (elecRes.data?.elections) {
         if (elecRes.data.elections.length > 0) {
-          const active = elecRes.data.elections[0];
+          const allElecs = elecRes.data.elections;
+          const active = allElecs.find((el) => isElectionLive(el)) || allElecs[0];
           setActiveElection(active);
           fetchApprovedCandidates(active.id);
           checkVoterStatus(active.id, token);
@@ -136,27 +136,37 @@ export default function StudentDashboardPage() {
       if (res.data?.has_voted) {
         setHasVoted(true);
       }
+      if (res.data?.is_locked) {
+        setIsVoteLocked(true);
+        setLockoutReason(res.data.lockout_reason || 'locked_otp_fail');
+      }
     } catch (e) {}
   };
 
   const isElectionLive = (elec) => {
     if (!elec) return false;
-    const now = new Date();
-    const statusStr = (elec.calculated_status || elec.status || '').toLowerCase();
+    const rawStatus = (elec.status || '').toLowerCase();
+    if (rawStatus === 'closed' || rawStatus === 'draft' || rawStatus === 'archived') {
+      return false;
+    }
+    const statusStr = (elec.calculated_status || rawStatus).toLowerCase();
     if (statusStr === 'active' || statusStr === 'live' || statusStr === 'ongoing') {
       return true;
     }
     if (elec.voting_start && elec.voting_end) {
-      const start = new Date(elec.voting_start);
-      const end = new Date(elec.voting_end);
-      if (now >= start && now <= end) return true;
+      const start = new Date(elec.voting_start).getTime();
+      const end = new Date(elec.voting_end).getTime();
+      if (!Number.isNaN(start) && !Number.isNaN(end)) {
+        const now = Date.now();
+        return now >= start && now <= end;
+      }
     }
     return false;
   };
 
   // Step 1: Trigger Real 2FA Voting Flow
   const handleStartVotingFlow = () => {
-    if (hasVoted || !activeElection) return;
+    if (hasVoted || isVoteLocked || !activeElection) return;
     router.push(`/student/verify-otp?election_id=${activeElection.id}`);
   };
 
@@ -237,13 +247,8 @@ export default function StudentDashboardPage() {
             <div className="relative shrink-0 text-center">
               {student.profile_image_url || student.photo_url ? (
                 <img
-                  src={
-                    (student.profile_image_url || student.photo_url).startsWith('http') ||
-                    (student.profile_image_url || student.photo_url).startsWith('data:')
-                      ? (student.profile_image_url || student.photo_url)
-                      : `${SERVER_BASE_URL}${student.profile_image_url || student.photo_url}`
-                  }
-                  alt={student.full_name}
+                  src={resolveMediaUrl(student.profile_image_url || student.photo_url)}
+                  alt={student.full_name || 'Student'}
                   className="w-32 h-32 rounded-2xl object-cover border-4 border-[#00450d] shadow-md"
                 />
               ) : (
@@ -360,6 +365,14 @@ export default function StudentDashboardPage() {
                     <Lock className="w-6 h-6 text-[#a0f399] mx-auto mb-1" />
                     <span className="text-xs font-extrabold text-[#a0f399] block">BALLOT LOCKED</span>
                     <span className="text-[10px] text-white/80">Vote Cast</span>
+                  </div>
+                ) : isVoteLocked ? (
+                  <div className="bg-[#ffdad6]/20 border border-[#ffdad6] px-6 py-3 rounded-2xl text-center shrink-0">
+                    <Lock className="w-6 h-6 text-[#ffdad6] mx-auto mb-1" />
+                    <span className="text-xs font-extrabold text-[#ffdad6] block">BALLOT LOCKED</span>
+                    <span className="text-[10px] text-white/90">
+                      {lockoutReason === 'locked_face_fail' ? 'Face Verification Failed' : 'OTP Attempts Exceeded'}
+                    </span>
                   </div>
                 ) : (
                   <button
@@ -497,13 +510,13 @@ export default function StudentDashboardPage() {
                       <div className="flex items-center space-x-3">
                         {cand.photo_url ? (
                           <img
-                            src={cand.photo_url}
+                            src={resolveMediaUrl(cand.photo_url)}
                             alt={cand.name}
                             className="w-14 h-14 rounded-2xl object-cover border-2 border-[#00450d]"
                           />
                         ) : (
                           <div className="w-14 h-14 rounded-2xl bg-[#00450d] text-white flex items-center justify-center font-bold text-lg">
-                            {cand.name.charAt(0)}
+                            {(cand.name || 'C').charAt(0)}
                           </div>
                         )}
 
@@ -516,7 +529,7 @@ export default function StudentDashboardPage() {
 
                         {cand.symbol_image_url && (
                           <img
-                            src={cand.symbol_image_url}
+                            src={resolveMediaUrl(cand.symbol_image_url)}
                             alt="Election Symbol"
                             className="w-12 h-12 object-contain rounded-lg border border-[#c0c9bb] bg-white p-1"
                             title="Election Symbol"

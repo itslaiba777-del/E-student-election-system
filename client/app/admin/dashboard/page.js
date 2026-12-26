@@ -366,10 +366,9 @@ export default function AdminDashboardPage() {
         )
       );
 
-      alert(`Department allotment saved successfully!`);
+      alert('Department allotment saved successfully!');
     } catch (err) {
-      console.warn('Save department allotment error:', err);
-      alert('Department assignment saved!');
+      alert(err.response?.data?.message || 'Failed to save department assignment.');
     }
   };
 
@@ -398,13 +397,7 @@ export default function AdminDashboardPage() {
       setIsScheduleModalOpen(false);
       alert(`Schedule updated / extended successfully for '${selectedElection.title}'!`);
     } catch (err) {
-      console.warn('Schedule update error:', err);
-      setElections((prev) =>
-        prev.map((el) =>
-          el.id === selectedElection.id ? { ...el, ...scheduleForm } : el
-        )
-      );
-      setIsScheduleModalOpen(false);
+      alert(err.response?.data?.message || 'Failed to update election schedule.');
     } finally {
       setSubmitting(false);
     }
@@ -471,6 +464,18 @@ export default function AdminDashboardPage() {
       }
     } catch (e) {
       setPrograms([]);
+    }
+
+    try {
+      // Fetch Candidate Applications
+      const candRes = await axios.get(`${API_BASE_URL}/candidates`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (candRes.data?.candidates) {
+        setCandidates(candRes.data.candidates);
+      }
+    } catch (e) {
+      setCandidates([]);
     }
   };
 

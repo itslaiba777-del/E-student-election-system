@@ -39,19 +39,42 @@ export default function SuperAdminSettingsPage() {
   const [message, setMessage] = useState(null);
 
   useEffect(() => {
-    setForm({
+    setForm((prev) => ({
+      ...prev,
       university_name: isConfigured ? universityName : '',
       campus_name: campusName || '',
       registration_number_pattern: registrationPattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
-      support_email: '',
-      emergency_phone: '',
-    });
+    }));
     setLogoPreview(logoUrl);
   }, [universityName, campusName, logoUrl, registrationPattern, isConfigured]);
+
+  useEffect(() => {
+    const loadFullSettings = async () => {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+      try {
+        const res = await axios.get(`${API_BASE_URL}/superadmin/settings`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const s = res.data?.settings;
+        if (s) {
+          setForm((prev) => ({
+            ...prev,
+            support_email: s.support_email || '',
+            emergency_phone: s.emergency_phone || '',
+          }));
+        }
+      } catch {}
+    };
+    loadFullSettings();
+  }, []);
 
   const handleLogoChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      if (logoPreview && logoPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(logoPreview);
+      }
       setLogoFile(file);
       setLogoPreview(URL.createObjectURL(file));
     }
@@ -68,8 +91,8 @@ export default function SuperAdminSettingsPage() {
       formData.append('university_name', form.university_name);
       formData.append('campus_name', form.campus_name);
       formData.append('registration_number_pattern', form.registration_number_pattern);
-      formData.append('support_email', form.support_email);
-      formData.append('emergency_phone', form.emergency_phone);
+      if (form.support_email.trim()) formData.append('support_email', form.support_email.trim());
+      if (form.emergency_phone.trim()) formData.append('emergency_phone', form.emergency_phone.trim());
       if (logoFile) {
         formData.append('logo', logoFile);
       }

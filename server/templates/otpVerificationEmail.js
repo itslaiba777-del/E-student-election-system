@@ -2,8 +2,13 @@
  * OTP Verification Email Template for Nodemailer
  * Strictly uses inline CSS and email-client-safe table layouts.
  */
-function generateOtpEmail(otpCode) {
-  const formattedCode = otpCode ? otpCode.toString().replace(/(\d{3})(\d{3})/, '$1 $2') : '123 456';
+function generateOtpEmail(otpCode, expiryMinutes = 5) {
+  const digitsOnly = String(otpCode ?? '').replace(/\D/g, '');
+  if (digitsOnly.length !== 6) {
+    throw new Error('A valid 6-digit OTP code is required to generate OTP email.');
+  }
+  const safeExpiry = Math.max(1, Math.min(60, parseInt(expiryMinutes, 10) || 5));
+  const formattedCode = digitsOnly.replace(/(\d{3})(\d{3})/, '$1 $2');
 
   return `
 <!DOCTYPE html>
@@ -62,7 +67,7 @@ function generateOtpEmail(otpCode) {
               <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #ffdad6; border-radius: 8px; border: 1px solid #ba1a1a; margin-bottom: 24px;">
                 <tr>
                   <td style="padding: 14px; font-size: 13px; color: #93000a; font-weight: bold; line-height: 1.4;">
-                    ⏰ This code will expire in 5 minutes. Do not share this code with anyone. If you did not request this, please ignore this email.
+                    ⏰ This code will expire in ${safeExpiry} minute${safeExpiry === 1 ? '' : 's'}. Do not share this code with anyone. If you did not request this, please ignore this email.
                   </td>
                 </tr>
               </table>

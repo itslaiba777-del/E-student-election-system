@@ -1,5 +1,38 @@
 const db = require('../config/db');
 
+const parsePositiveInt = (value) => {
+  const num = parseInt(value, 10);
+  if (!Number.isInteger(num) || num <= 0 || String(num) !== String(value).trim()) {
+    return null;
+  }
+  return num;
+};
+
+const parseValidDateMs = (value) => {
+  if (!value) return null;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+
+const computeEffectiveStatus = (elec, nowMs = Date.now()) => {
+  if (!elec) return 'upcoming';
+  const rawStatus = String(elec.status || 'upcoming').toLowerCase();
+  if (rawStatus === 'closed' || rawStatus === 'draft' || rawStatus === 'archived') {
+    return rawStatus;
+  }
+
+  const startMs = parseValidDateMs(elec.voting_start);
+  const endMs = parseValidDateMs(elec.voting_end);
+
+  if (endMs !== null && nowMs > endMs) {
+    return 'closed';
+  }
+  if (startMs !== null && endMs !== null && nowMs >= startMs && nowMs <= endMs) {
+    return 'active';
+  }
+  return 'upcoming';
+};
+
 /**
  * Create Election (SuperAdmin or authorized Admin)
  */
@@ -22,10 +55,19 @@ const createElection = async (req, res) => {
       voter_register_end,
       voting_start,
       voting_end,
-    } = req.body;
+    } = req.body || {};
 
     if (!title || !candidate_apply_start || !candidate_apply_end) {
       return res.status(400).json({ message: 'Title and candidate registration dates are required.' });
+    }
+
+    const startMs = parseValidDateMs(voting_start);
+    const endMs = parseValidDateMs(voting_end);
+    if ((voting_start && startMs === null) || (voting_end && endMs === null)) {
+      return res.status(400).json({ message: 'Invalid voting start or end date.' });
+    }
+    if (startMs !== null && endMs !== null && endMs <= startMs) {
+      return res.status(400).json({ message: 'Voting end time must be after voting start time.' });
     }
 
     const query = `
@@ -46,8 +88,8 @@ const createElection = async (req, res) => {
       scope || 'university-wide',
       scope_type || 'all_departments',
       department_id || null,
-      min_semester || 3,
-      min_cgpa_criteria || 3.0,
+      min_semester != null ? parseInt(min_semester, 10) : 3,
+      min_cgpa_criteria != null ? parseFloat(min_cgpa_criteria) : 3.0,
       terms_and_conditions || 'Candidates must be active students with clean disciplinary record.',
       candidate_apply_start,
       candidate_apply_end,
@@ -58,11 +100,6 @@ const createElection = async (req, res) => {
     ];
 
     const result = await db.query(query, values);
-
-    // Sync min_candidate_cgpa with system_settings
-    try {
-      await db.query(`UPDATE system_settings SET min_candidate_cgpa = $1 WHERE id = 1`, [parseFloat(min_cgpa_criteria || 3.0)]);
-    } catch (err) {}
 
     // Log initial schedule entry
     if (voting_start && voting_end) {
@@ -75,7 +112,7 @@ const createElection = async (req, res) => {
 
     return res.status(201).json({
       message: `Election '${title.trim()}' for ${position_title} created successfully.`,
-      election: result.rows[0],
+      election: { ...result.rows[0], calculated_status: computeEffectiveStatus(result.rows[0]) },
     });
   } catch (error) {
     console.error('Create election error:', error);
@@ -88,10 +125,10 @@ const createElection = async (req, res) => {
  */
 const getElections = async (req, res) => {
   try {
-    const { university_id, scope, faculty_id, department_id } = req.query;
+    const { university_id, scope, department_id } = req.query;
 
-    let whereClauses = [];
-    let params = [];
+    const whereClauses = [];
+    const params = [];
 
     if (university_id) {
       params.push(university_id);
@@ -100,7 +137,12 @@ const getElections = async (req, res) => {
 
     if (scope) {
       params.push(scope);
-      whereClauses.push(`e.scope = $${params.length}`);
+      whereClauses.push(`LOWER(e.scope) = LOWER($${params.length})`);
+    }
+
+    if (department_id) {
+      params.push(department_id);
+      whereClauses.push(`e.department_id = $${params.length}`);
     }
 
     const whereString = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -108,26 +150,17 @@ const getElections = async (req, res) => {
     const query = `
       SELECT e.*, u.university_name
       FROM elections e
-      JOIN universities u ON e.university_id = u.id
+      LEFT JOIN universities u ON e.university_id = u.id
       ${whereString}
       ORDER BY e.created_at DESC
     `;
 
     const result = await db.query(query, params);
-
-    // Auto update status based on current time
-    const now = new Date();
-    const updatedElections = result.rows.map((elec) => {
-      let currentStatus = elec.status;
-      if (elec.status !== 'closed') {
-        if (now >= new Date(elec.voting_start) && now <= new Date(elec.voting_end)) {
-          currentStatus = 'active';
-        } else if (now > new Date(elec.voting_end)) {
-          currentStatus = 'closed';
-        }
-      }
-      return { ...elec, calculated_status: currentStatus };
-    });
+    const nowMs = Date.now();
+    const updatedElections = (result.rows || []).map((elec) => ({
+      ...elec,
+      calculated_status: computeEffectiveStatus(elec, nowMs),
+    }));
 
     return res.status(200).json({ elections: updatedElections });
   } catch (error) {
@@ -141,14 +174,18 @@ const getElections = async (req, res) => {
  */
 const getElectionById = async (req, res) => {
   try {
-    const { id } = req.params;
+    const electionIdNum = parsePositiveInt(req.params.id);
+    if (!electionIdNum) {
+      return res.status(400).json({ message: 'Valid Election ID is required.' });
+    }
+
     const electionRes = await db.query(
       `SELECT e.*, u.university_name, d.department_name
        FROM elections e
        LEFT JOIN universities u ON e.university_id = u.id
        LEFT JOIN departments d ON e.department_id = d.id
        WHERE e.id = $1`,
-      [id]
+      [electionIdNum]
     );
 
     if (electionRes.rows.length === 0) {
@@ -156,18 +193,8 @@ const getElectionById = async (req, res) => {
     }
 
     const elec = electionRes.rows[0];
-    const now = new Date();
-    let currentStatus = elec.status;
-    if (elec.status !== 'closed') {
-      if (now >= new Date(elec.voting_start) && now <= new Date(elec.voting_end)) {
-        currentStatus = 'active';
-      } else if (now > new Date(elec.voting_end)) {
-        currentStatus = 'closed';
-      }
-    }
-    elec.calculated_status = currentStatus;
+    elec.calculated_status = computeEffectiveStatus(elec);
 
-    // Fetch approved candidates for this election
     const candRes = await db.query(
       `SELECT c.id, c.name as full_name, c.party, c.party as party_name, c.slogan, c.motto, c.manifesto,
               c.bio, c.experience, c.photo_url, c.symbol_image_url, c.status, c.election_id,
@@ -178,7 +205,7 @@ const getElectionById = async (req, res) => {
        LEFT JOIN faculties f ON c.faculty_id = f.id
        WHERE c.election_id = $1 AND c.status = 'approved'
        ORDER BY c.name ASC`,
-      [id]
+      [electionIdNum]
     );
 
     return res.status(200).json({
@@ -196,42 +223,57 @@ const getElectionById = async (req, res) => {
  */
 const extendVotingTime = async (req, res) => {
   try {
-    const { election_id } = req.params;
-    const { new_voting_end } = req.body;
+    const electionIdNum = parsePositiveInt(req.params.election_id);
+    const { new_voting_end } = req.body || {};
 
-    if (!new_voting_end) {
-      return res.status(400).json({ message: 'New voting end timestamp is required.' });
+    if (!electionIdNum || !new_voting_end) {
+      return res.status(400).json({ message: 'Valid Election ID and new voting end timestamp are required.' });
     }
 
-    const electionResult = await db.query('SELECT voting_start, voting_end, status FROM elections WHERE id = $1', [election_id]);
+    const proposedMs = parseValidDateMs(new_voting_end);
+    if (proposedMs === null) {
+      return res.status(400).json({ message: 'Invalid new voting end timestamp.' });
+    }
+
+    const electionResult = await db.query(
+      'SELECT voting_start, voting_end, status FROM elections WHERE id = $1',
+      [electionIdNum]
+    );
     if (electionResult.rows.length === 0) {
       return res.status(404).json({ message: 'Election not found.' });
     }
 
-    const currentEnd = new Date(electionResult.rows[0].voting_end);
-    const proposedEnd = new Date(new_voting_end);
+    const election = electionResult.rows[0];
+    if (election.status === 'closed') {
+      return res.status(400).json({ message: 'Cannot extend voting time on an election that is already closed.' });
+    }
 
-    if (proposedEnd <= currentEnd) {
+    const currentEndMs = parseValidDateMs(election.voting_end);
+    if (currentEndMs !== null && proposedMs <= currentEndMs) {
       return res.status(400).json({ message: 'Extended end time must be after the current voting end time.' });
+    }
+    if (proposedMs <= Date.now()) {
+      return res.status(400).json({ message: 'Extended end time must be in the future.' });
     }
 
     const result = await db.query(
-      `UPDATE elections 
-       SET voting_end = $1, status = CASE WHEN $1 > NOW() THEN 'active' ELSE status END, updated_at = NOW() 
+      `UPDATE elections
+       SET voting_end = $1,
+           status = CASE WHEN voting_start IS NOT NULL AND voting_start <= NOW() THEN 'active' ELSE status END,
+           updated_at = NOW()
        WHERE id = $2 RETURNING *`,
-      [new_voting_end, election_id]
+      [new Date(proposedMs).toISOString(), electionIdNum]
     );
 
-    // Log extension
     await db.query(
       `INSERT INTO election_schedule_logs (election_id, action_type, voting_start, voting_end)
        VALUES ($1, $2, $3, $4)`,
-      [election_id, 'TIME_EXTENDED', electionResult.rows[0].voting_start, new_voting_end]
+      [electionIdNum, 'TIME_EXTENDED', election.voting_start, new Date(proposedMs).toISOString()]
     );
 
     return res.status(200).json({
       message: 'Voting time extended successfully.',
-      election: result.rows[0],
+      election: { ...result.rows[0], calculated_status: computeEffectiveStatus(result.rows[0]) },
     });
   } catch (error) {
     console.error('Extend voting time error:', error);
@@ -240,61 +282,178 @@ const extendVotingTime = async (req, res) => {
 };
 
 /**
+ * Mark Closed Election Results as Officially Submitted to SuperAdmin
+ */
+const submitElectionResults = async (req, res) => {
+  try {
+    const electionIdNum = parsePositiveInt(req.params.election_id);
+    if (!electionIdNum) {
+      return res.status(400).json({ message: 'Valid Election ID is required.' });
+    }
+
+    const elecRes = await db.query('SELECT * FROM elections WHERE id = $1', [electionIdNum]);
+    if (elecRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Election not found.' });
+    }
+
+    const election = elecRes.rows[0];
+    if (computeEffectiveStatus(election) !== 'closed') {
+      return res.status(400).json({ message: 'Results can only be submitted after voting has closed.' });
+    }
+
+    const updated = await db.query(
+      'UPDATE elections SET results_submitted = true, updated_at = NOW() WHERE id = $1 RETURNING *',
+      [electionIdNum]
+    );
+
+    return res.status(200).json({
+      message: 'Official election results submitted to SuperAdmin successfully.',
+      election: { ...updated.rows[0], calculated_status: 'closed' },
+    });
+  } catch (error) {
+    console.error('Submit election results error:', error);
+    return res.status(500).json({ message: 'Server error submitting election results.' });
+  }
+};
+
+/**
  * Get Election Results (Exposed ONLY when election is CLOSED)
- * IMPORTANT: Live votes are NEVER exposed during active voting!
+ * IMPORTANT: Live votes are NEVER exposed during active/upcoming voting!
  */
 const getElectionResults = async (req, res) => {
   try {
-    const { election_id } = req.params;
+    const electionIdNum = parsePositiveInt(req.params.election_id);
+    if (!electionIdNum) {
+      return res.status(400).json({ message: 'Valid Election ID is required.' });
+    }
 
-    const electionRes = await db.query('SELECT * FROM elections WHERE id = $1', [election_id]);
+    const electionRes = await db.query(
+      `SELECT e.*, u.university_name
+       FROM elections e
+       LEFT JOIN universities u ON e.university_id = u.id
+       WHERE e.id = $1`,
+      [electionIdNum]
+    );
     if (electionRes.rows.length === 0) {
       return res.status(404).json({ message: 'Election not found.' });
     }
 
     const election = electionRes.rows[0];
-    const now = new Date();
+    const effectiveStatus = computeEffectiveStatus(election);
+    election.calculated_status = effectiveStatus;
 
-    if (election.status !== 'closed' && now <= new Date(election.voting_end)) {
+    // Strictly hide results until explicitly closed OR valid voting_end has passed
+    if (effectiveStatus !== 'closed') {
       return res.status(403).json({
-        message: 'Election is currently active. Results are strictly hidden until voting is closed.',
+        message: 'Election is not closed yet. Results are strictly hidden until voting ends.',
+        calculated_status: effectiveStatus,
       });
     }
 
-    // Calculate aggregated vote tally from anonymous votes table
+    // Fetch aggregated anonymous vote tally
     const tallyQuery = `
       SELECT c.id as candidate_id, c.name as candidate_name, c.party, c.symbol_image_url, c.photo_url,
+             d.department_name,
              COUNT(v.id) as vote_count
       FROM candidates c
       LEFT JOIN votes v ON c.id = v.candidate_id AND v.election_id = $1
+      LEFT JOIN departments d ON c.department_id = d.id
       WHERE c.election_id = $1 AND c.status = 'approved'
-      GROUP BY c.id
-      ORDER BY vote_count DESC
+      GROUP BY c.id, d.department_name
+      ORDER BY vote_count DESC, c.name ASC
     `;
 
-    const tallyResult = await db.query(tallyQuery, [election_id]);
-    const totalVotes = tallyResult.rows.reduce((sum, row) => sum + parseInt(row.vote_count, 10), 0);
+    const tallyResult = await db.query(tallyQuery, [electionIdNum]);
+    let rows = tallyResult.rows || [];
 
-    const formattedResults = tallyResult.rows.map((row, index) => {
-      const vCount = parseInt(row.vote_count, 10);
+    // Fallback safety: if memoryDb returned unaggregated candidate rows, count votes directly
+    if (rows.length > 0 && rows[0].vote_count === undefined) {
+      const votesRes = await db.query('SELECT * FROM votes WHERE election_id = $1', [electionIdNum]);
+      const voteCounts = new Map();
+      (votesRes.rows || []).forEach((v) => {
+        const key = String(v.candidate_id);
+        voteCounts.set(key, (voteCounts.get(key) || 0) + 1);
+      });
+      rows = rows
+        .map((c) => ({
+          candidate_id: c.id,
+          candidate_name: c.name || c.full_name || 'Candidate',
+          party: c.party || 'Independent',
+          symbol_image_url: c.symbol_image_url || null,
+          photo_url: c.photo_url || null,
+          department_name: c.department_name || '',
+          vote_count: voteCounts.get(String(c.id)) || 0,
+        }))
+        .sort((a, b) => b.vote_count - a.vote_count);
+    }
+
+    const totalVotes = rows.reduce((sum, row) => sum + (parseInt(row.vote_count, 10) || 0), 0);
+    const maxVotes = rows.length > 0 ? Math.max(...rows.map((r) => parseInt(r.vote_count, 10) || 0)) : 0;
+
+    // Tie-aware winner calculation
+    const formattedResults = rows.map((row, index) => {
+      const vCount = parseInt(row.vote_count, 10) || 0;
+      const pct = totalVotes > 0 ? Number(((vCount / totalVotes) * 100).toFixed(2)) : 0;
+      const isTop = maxVotes > 0 && vCount === maxVotes;
       return {
-        ...row,
+        rank: index + 1,
+        id: row.candidate_id,
+        candidate_id: row.candidate_id,
+        candidate_name: row.candidate_name,
+        full_name: row.candidate_name,
+        party: row.party || 'Independent',
+        department_name: row.department_name || '',
+        symbol_image_url: row.symbol_image_url || null,
+        photo_url: row.photo_url || null,
         vote_count: vCount,
-        percentage: totalVotes > 0 ? ((vCount / totalVotes) * 100).toFixed(2) : '0.00',
-        is_winner: index === 0 && vCount > 0,
+        votes: vCount,
+        percentage: pct.toFixed(2),
+        is_winner: isTop,
       };
     });
 
-    const winner = formattedResults.length > 0 && formattedResults[0].vote_count > 0 ? formattedResults[0] : null;
-    const runnerUp = formattedResults.length > 1 ? formattedResults[1] : null;
-    const victoryMargin = winner && runnerUp ? winner.vote_count - runnerUp.vote_count : winner ? winner.vote_count : 0;
+    const winners = formattedResults.filter((r) => r.is_winner);
+    const isTie = winners.length > 1;
+    const winner = winners.length === 1 ? winners[0] : null;
+    const runnerUp = !isTie && formattedResults.length > 1 ? formattedResults[1] : null;
+    const victoryMargin = winner
+      ? winner.vote_count - (runnerUp ? runnerUp.vote_count : 0)
+      : 0;
+
+    // Check server-side whether the currently authenticated candidate won (prevents name-collision spoof)
+    const isCurrentUserWinner =
+      req.user?.role === 'candidate' &&
+      winners.some((w) => String(w.candidate_id) === String(req.user.id));
+
+    // Estimate eligible voters count (best-effort)
+    let totalEligibleVoters = 0;
+    try {
+      const countRes = await db.query('SELECT COUNT(*) FROM voters');
+      totalEligibleVoters = parseInt(countRes.rows?.[0]?.count || '0', 10) || 0;
+    } catch {}
+    const turnoutPercent =
+      totalEligibleVoters > 0
+        ? Number(((totalVotes / totalEligibleVoters) * 100).toFixed(1))
+        : 0;
 
     return res.status(200).json({
       election,
       total_votes_cast: totalVotes,
+      total_eligible_voters: totalEligibleVoters,
+      voter_turnout_percent: turnoutPercent,
+      results_submitted: Boolean(election.results_submitted),
       winner,
+      winners,
+      is_tie: isTie,
+      is_current_user_winner: isCurrentUserWinner,
       victory_margin: victoryMargin,
       results: formattedResults,
+      rankings: formattedResults,
+      summary: {
+        total_votes: totalVotes,
+        registered_voters: totalEligibleVoters,
+        turnout_percentage: `${turnoutPercent}%`,
+      },
     });
   } catch (error) {
     console.error('Get election results error:', error);
@@ -307,11 +466,17 @@ const getElectionResults = async (req, res) => {
  */
 const updateElectionSchedule = async (req, res) => {
   try {
-    const { election_id } = req.params;
+    const electionIdNum = parsePositiveInt(req.params.election_id);
+    if (!electionIdNum) {
+      return res.status(400).json({ message: 'Valid Election ID is required.' });
+    }
+
     const {
       title,
       position_title,
       total_seats,
+      scope_type,
+      department_id,
       min_cgpa_criteria,
       min_semester,
       terms_and_conditions,
@@ -321,11 +486,34 @@ const updateElectionSchedule = async (req, res) => {
       voter_register_end,
       voting_start,
       voting_end,
-    } = req.body;
+    } = req.body || {};
 
-    const electionCheck = await db.query('SELECT * FROM elections WHERE id = $1', [election_id]);
+    const electionCheck = await db.query('SELECT * FROM elections WHERE id = $1', [electionIdNum]);
     if (electionCheck.rows.length === 0) {
       return res.status(404).json({ message: 'Election not found.' });
+    }
+
+    const existing = electionCheck.rows[0];
+    const nextStartStr = voting_start || existing.voting_start;
+    const nextEndStr = voting_end || existing.voting_end;
+    const nextStartMs = parseValidDateMs(nextStartStr);
+    const nextEndMs = parseValidDateMs(nextEndStr);
+
+    if ((voting_start && parseValidDateMs(voting_start) === null) || (voting_end && parseValidDateMs(voting_end) === null)) {
+      return res.status(400).json({ message: 'Invalid voting start or end date.' });
+    }
+    if (nextStartMs !== null && nextEndMs !== null && nextEndMs <= nextStartMs) {
+      return res.status(400).json({ message: 'Voting end time must be after voting start time.' });
+    }
+
+    const parsedSeats = total_seats != null && total_seats !== '' ? parseInt(total_seats, 10) : null;
+    const parsedCgpa = min_cgpa_criteria != null && min_cgpa_criteria !== '' ? parseFloat(min_cgpa_criteria) : null;
+    const parsedSem = min_semester != null && min_semester !== '' ? parseInt(min_semester, 10) : null;
+
+    if ((parsedSeats !== null && (!Number.isFinite(parsedSeats) || parsedSeats <= 0)) ||
+        (parsedCgpa !== null && (!Number.isFinite(parsedCgpa) || parsedCgpa < 0 || parsedCgpa > 4)) ||
+        (parsedSem !== null && (!Number.isFinite(parsedSem) || parsedSem < 1 || parsedSem > 12))) {
+      return res.status(400).json({ message: 'Invalid numeric criteria for seats, CGPA (0-4), or semester (1-12).' });
     }
 
     const updated = await db.query(
@@ -342,14 +530,16 @@ const updateElectionSchedule = async (req, res) => {
            voter_register_end = COALESCE($10, voter_register_end),
            voting_start = COALESCE($11, voting_start),
            voting_end = COALESCE($12, voting_end),
+           scope_type = COALESCE($13, scope_type),
+           department_id = CASE WHEN $13 = 'all_departments' THEN NULL ELSE COALESCE($14, department_id) END,
            updated_at = NOW()
-       WHERE id = $13 RETURNING *`,
+       WHERE id = $15 RETURNING *`,
       [
         title ? title.trim() : null,
         position_title ? position_title.trim() : null,
-        total_seats ? parseInt(total_seats, 10) : null,
-        min_cgpa_criteria ? parseFloat(min_cgpa_criteria) : null,
-        min_semester ? parseInt(min_semester, 10) : null,
+        parsedSeats,
+        parsedCgpa,
+        parsedSem,
         terms_and_conditions || null,
         candidate_apply_start || null,
         candidate_apply_end || null,
@@ -357,26 +547,17 @@ const updateElectionSchedule = async (req, res) => {
         voter_register_end || null,
         voting_start || null,
         voting_end || null,
-        election_id,
+        scope_type || null,
+        department_id !== undefined && department_id !== null && department_id !== '' ? parsePositiveInt(department_id) : null,
+        electionIdNum,
       ]
     );
 
-    if (min_cgpa_criteria) {
-      try {
-        await db.query(`UPDATE system_settings SET min_candidate_cgpa = $1 WHERE id = 1`, [parseFloat(min_cgpa_criteria)]);
-      } catch (err) {}
-    }
-
-    // Determine action type for audit logging
-    const prevStart = electionCheck.rows[0].voting_start ? new Date(electionCheck.rows[0].voting_start) : null;
-    const prevEnd = electionCheck.rows[0].voting_end ? new Date(electionCheck.rows[0].voting_end) : null;
-    const nextStart = voting_start ? new Date(voting_start) : prevStart;
-    const nextEnd = voting_end ? new Date(voting_end) : prevEnd;
-
+    const prevEndMs = parseValidDateMs(existing.voting_end);
     let action_type = 'TIMINGS_SAVED_LAUNCHED';
-    if (prevEnd && nextEnd && nextEnd > prevEnd) {
+    if (prevEndMs !== null && nextEndMs !== null && nextEndMs > prevEndMs) {
       action_type = 'TIME_EXTENDED';
-    } else if (prevStart || prevEnd) {
+    } else if (existing.voting_start || existing.voting_end) {
       action_type = 'SCHEDULE_UPDATED';
     }
 
@@ -384,16 +565,16 @@ const updateElectionSchedule = async (req, res) => {
       `INSERT INTO election_schedule_logs (election_id, action_type, voting_start, voting_end)
        VALUES ($1, $2, $3, $4)`,
       [
-        election_id,
+        electionIdNum,
         action_type,
-        nextStart ? nextStart.toISOString() : null,
-        nextEnd ? nextEnd.toISOString() : null,
+        nextStartMs !== null ? new Date(nextStartMs).toISOString() : null,
+        nextEndMs !== null ? new Date(nextEndMs).toISOString() : null,
       ]
     );
 
     return res.status(200).json({
       message: 'Election details and schedule updated successfully in Database.',
-      election: updated.rows[0],
+      election: { ...updated.rows[0], calculated_status: computeEffectiveStatus(updated.rows[0]) },
     });
   } catch (error) {
     console.error('Update election schedule error:', error);
@@ -406,10 +587,13 @@ const updateElectionSchedule = async (req, res) => {
  */
 const getScheduleLogs = async (req, res) => {
   try {
-    const { election_id } = req.params;
+    const electionIdNum = parsePositiveInt(req.params.election_id);
+    if (!electionIdNum) {
+      return res.status(400).json({ message: 'Valid Election ID is required.' });
+    }
     const result = await db.query(
-      `SELECT * FROM election_schedule_logs WHERE election_id = $1 ORDER BY created_at DESC`,
-      [election_id]
+      'SELECT * FROM election_schedule_logs WHERE election_id = $1 ORDER BY created_at DESC',
+      [electionIdNum]
     );
     return res.status(200).json({ logs: result.rows });
   } catch (error) {
@@ -419,10 +603,12 @@ const getScheduleLogs = async (req, res) => {
 };
 
 module.exports = {
+  computeEffectiveStatus,
   createElection,
   getElections,
   getElectionById,
   extendVotingTime,
+  submitElectionResults,
   getElectionResults,
   updateElectionSchedule,
   getScheduleLogs,

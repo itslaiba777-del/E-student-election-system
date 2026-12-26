@@ -93,10 +93,10 @@ export default function AdminStudentVerificationPage() {
     setFeedback({ type: '', msg: '' });
     setEditForm({
       full_name: student.full_name || '',
-      father_name: student.father_name || 'Muhammad Akram',
+      father_name: student.father_name || '',
       cnic: student.cnic || '',
       registration_number: student.registration_number || '',
-      mobile_number: student.mobile_number || '03096932637',
+      mobile_number: student.mobile_number || '',
       email: student.email || '',
       status: student.status || 'active',
     });
@@ -499,49 +499,59 @@ export default function AdminStudentVerificationPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Father Name</span>
-                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.father_name || 'Muhammad Akram'}</p>
+                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.father_name || 'Not provided'}</p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Registration Number</span>
-                      <p className="text-xs font-mono font-black text-[#00450d]">{selectedStudent.registration_number}</p>
+                      <p className="text-xs font-mono font-black text-[#00450d]">{selectedStudent.registration_number || '—'}</p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">CNIC Number</span>
-                      <p className="text-xs font-mono font-bold text-[#1b1c1a]">{selectedStudent.cnic}</p>
+                      <p className="text-xs font-mono font-bold text-[#1b1c1a]">{selectedStudent.cnic || '—'}</p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Email Address</span>
-                      <p className="text-xs font-semibold text-[#1b1c1a] truncate">{selectedStudent.email}</p>
+                      <p className="text-xs font-semibold text-[#1b1c1a] truncate">{selectedStudent.email || '—'}</p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Mobile Number</span>
-                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.mobile_number || '03096932637'}</p>
+                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.mobile_number || 'Not provided'}</p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Department</span>
-                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.department_name || 'Department of Computer Science'}</p>
+                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.department_name || '—'}</p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Degree / Program</span>
-                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.program_name || 'BS Computer Science'}</p>
+                      <p className="text-xs font-bold text-[#1b1c1a]">{selectedStudent.program_name || '—'}</p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Batch & Semester</span>
                       <p className="text-xs font-bold text-[#1b1c1a]">
-                        {selectedStudent.batch || '2022-2026'} ({selectedStudent.semester || '6th Semester'})
+                        {selectedStudent.batch || '—'}{selectedStudent.semester ? ` (${selectedStudent.semester})` : ''}
                       </p>
                     </div>
 
                     <div className="bg-[#f4f4f0] p-3.5 rounded-xl border border-[#c0c9bb]/60 space-y-1">
                       <span className="text-[10px] font-bold uppercase text-[#717a6d] block">Biometric Status</span>
-                      <p className="text-xs font-extrabold text-[#005312]">Biometric Verified</p>
+                      <p
+                        className={`text-xs font-extrabold ${
+                          selectedStudent.has_biometrics || selectedStudent.face_encoding
+                            ? 'text-[#005312]'
+                            : 'text-[#8a4b00]'
+                        }`}
+                      >
+                        {selectedStudent.has_biometrics || selectedStudent.face_encoding
+                          ? 'Biometric Verified'
+                          : 'Not Registered'}
+                      </p>
                     </div>
                   </div>
                 </div>

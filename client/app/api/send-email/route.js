@@ -1,42 +1,82 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 
-const INTERNAL_SECRET = 'campus_vote_secure_mail_2026_bridge';
+const SINGLE_EMAIL_REGEX = /^[^\s@,;<>()[\]\\]+@[^\s@,;<>()[\]\\]+\.[^\s@,;<>()[\]\\]+$/;
+
+function verifyBridgeSecret(providedSecret, expectedSecret) {
+  if (!providedSecret || !expectedSecret) return false;
+  const a = Buffer.from(providedSecret, 'utf8');
+  const b = Buffer.from(expectedSecret, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { to, subject, html, text, secret, emailUser, emailPass } = body;
+    const expectedSecret = (process.env.MAIL_BRIDGE_SECRET || '').trim();
+    if (!expectedSecret) {
+      return NextResponse.json(
+        { error: 'Email bridge is not configured on this server.' },
+        { status: 503 }
+      );
+    }
 
-    // Verify secret bridge token
-    if (secret !== INTERNAL_SECRET) {
+    const authHeader = request.headers.get('authorization') || '';
+    const providedSecret = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+
+    if (!verifyBridgeSecret(providedSecret, expectedSecret)) {
       return NextResponse.json(
         { error: 'Unauthorized email bridge request.' },
         { status: 401 }
       );
     }
 
-    if (!to || !subject) {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
       return NextResponse.json(
-        { error: 'Recipient "to" and "subject" are required.' },
+        { error: 'Invalid JSON request body.' },
         { status: 400 }
       );
     }
 
-    const senderUser = (emailUser || process.env.EMAIL_USER || 'itslaiba.777@gmail.com').trim();
-    const senderPass = (emailPass || process.env.EMAIL_PASS || '').replace(/\s+/g, '');
+    const { to, subject, html, text } = body;
+
+    if (typeof to !== 'string' || /[\r\n]/.test(to) || !SINGLE_EMAIL_REGEX.test(to.trim())) {
+      return NextResponse.json(
+        { error: 'A single valid recipient email address is required.' },
+        { status: 400 }
+      );
+    }
+
+    if (typeof subject !== 'string' || !subject.trim()) {
+      return NextResponse.json(
+        { error: 'A valid email subject is required.' },
+        { status: 400 }
+      );
+    }
+
+    const cleanTo = to.trim();
+    const cleanSubject = subject.replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
+    const cleanText = typeof text === 'string' ? text : '';
+    const cleanHtml = typeof html === 'string' ? html : cleanText;
+
+    const senderUser = (process.env.EMAIL_USER || '').trim();
+    const senderPass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
 
     if (!senderUser || !senderPass) {
       return NextResponse.json(
-        { error: 'Email credentials are missing.' },
-        { status: 500 }
+        { error: 'Email service credentials are not configured on this server.' },
+        { status: 503 }
       );
     }
 
     const transporter = nodemailer.createTransport({
       host: 'smtp.gmail.com',
       port: 465,
-      secure: true, // Port 465 requires secure: true on Vercel
+      secure: true,
       auth: {
         user: senderUser,
         pass: senderPass,
@@ -46,25 +86,24 @@ export async function POST(request) {
       socketTimeout: 15000,
     });
 
-    const mailOptions = {
+    const info = await transporter.sendMail({
       from: `"Campus Vote" <${senderUser}>`,
-      to,
-      subject,
-      text: text || '',
-      html: html || text || '',
-    };
+      to: cleanTo,
+      subject: cleanSubject,
+      text: cleanText,
+      html: cleanHtml,
+    });
 
-    const info = await transporter.sendMail(mailOptions);
-    console.log(`[VERCEL MAIL SUCCESS] Sent to ${to}: ${info.messageId}`);
+    console.log('[VERCEL MAIL SUCCESS] messageId:', info.messageId);
 
     return NextResponse.json({
       success: true,
       messageId: info.messageId,
     });
   } catch (error) {
-    console.error('[VERCEL MAIL ERROR]:', error);
+    console.error('[VERCEL MAIL ERROR]:', error?.code || error?.message || 'Unknown error');
     return NextResponse.json(
-      { error: error.message || 'Failed to dispatch email from Vercel.' },
+      { error: 'Failed to dispatch email.' },
       { status: 500 }
     );
   }

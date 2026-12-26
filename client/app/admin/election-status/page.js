@@ -111,19 +111,17 @@ export default function AdminElectionStatusPage() {
 
     try {
       const currentEnd = new Date(election.voting_end);
-      const newEnd = new Date(currentEnd.getTime() + newExtendMinutes * 60 * 1000);
+      const baseMs = Number.isNaN(currentEnd.getTime()) ? Date.now() : Math.max(currentEnd.getTime(), Date.now());
+      const newEnd = new Date(baseMs + newExtendMinutes * 60 * 1000).toISOString();
 
-      await electionAPI.updateStatus(electionId, { voting_end: newEnd.toISOString() });
-      setElection((prev) => ({ ...prev, voting_end: newEnd.toISOString(), status: 'active' }));
-    } catch (err) {
-      console.warn('Extend voting fallback:', err);
-      const currentEnd = new Date(election.voting_end);
-      const newEnd = new Date(currentEnd.getTime() + newExtendMinutes * 60 * 1000);
-      setElection((prev) => ({ ...prev, voting_end: newEnd.toISOString(), status: 'active' }));
-    } finally {
-      setIsExtending(false);
+      await electionAPI.extendTime(electionId, newEnd);
+      setElection((prev) => ({ ...prev, voting_end: newEnd, status: 'active' }));
       setIsExtendModalOpen(false);
       alert(`Voting window extended by ${newExtendMinutes} minutes.`);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to extend voting window.');
+    } finally {
+      setIsExtending(false);
     }
   };
 
@@ -183,13 +181,21 @@ export default function AdminElectionStatusPage() {
         </div>
 
         <div className="space-y-1 pt-4 border-t border-[#c0c9bb]">
-          <Link
-            href="/admin/dashboard"
-            className="flex items-center space-x-3 px-4 py-2.5 text-[#ba1a1a] hover:bg-[#ffdad6]/40 rounded-xl font-bold text-xs transition-colors"
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                sessionStorage.clear();
+                window.location.href = '/';
+              }
+            }}
+            className="w-full flex items-center space-x-3 px-4 py-2.5 text-[#ba1a1a] hover:bg-[#ffdad6]/40 rounded-xl font-bold text-xs transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>Logout</span>
-          </Link>
+          </button>
         </div>
       </aside>
 

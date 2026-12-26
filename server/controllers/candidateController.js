@@ -1,17 +1,13 @@
 const db = require('../config/db');
 const path = require('path');
-const { execSync } = require('child_process');
 
-const commitFileToGit = (filePath, message) => {
-  try {
-    const rootDir = path.join(__dirname, '../..');
-    const relativePath = path.relative(rootDir, filePath).replace(/\\/g, '/');
-    execSync(`git add "${relativePath}"`, { cwd: rootDir });
-    execSync(`git commit -m "${message}: ${relativePath}"`, { cwd: rootDir });
-    console.log(`✅ Git commit successful for candidate media file: ${relativePath}`);
-  } catch (err) {
-    console.warn('Git commit warning for candidate photo (non-fatal):', err.message);
-  }
+/**
+ * Strip sensitive columns (password_hash, face_encoding) before returning candidate rows
+ */
+const sanitizeCandidate = (row) => {
+  if (!row || typeof row !== 'object') return row;
+  const { password_hash, face_encoding, ...safe } = row;
+  return safe;
 };
 
 /**
@@ -39,13 +35,9 @@ const registerCandidate = async (req, res) => {
     if (req.files) {
       if (req.files.photo && req.files.photo[0]) {
         photo_url = `/uploads/${req.files.photo[0].filename}`;
-        const absPath = path.join(__dirname, '..', photo_url);
-        commitFileToGit(absPath, `Add candidate ballot campaign photo for ${name || 'Candidate'}`);
       }
       if (req.files.symbol && req.files.symbol[0]) {
         symbol_image_url = `/uploads/${req.files.symbol[0].filename}`;
-        const absPath = path.join(__dirname, '..', symbol_image_url);
-        commitFileToGit(absPath, `Add candidate electoral symbol image for ${name || 'Candidate'}`);
       }
     }
 
@@ -158,7 +150,11 @@ const getAllCandidates = async (req, res) => {
     const { status, election_id } = req.query;
 
     let query = `
-      SELECT c.*, c.name as full_name, c.party as party_name,
+      SELECT c.id, c.name, c.name as full_name, c.father_name, c.cnic, c.registration_number,
+             c.mobile_number, c.email, c.university_id, c.faculty_id, c.department_id, c.program_id,
+             c.batch, c.semester, c.cgpa, c.party, c.party as party_name, c.slogan, c.motto,
+             c.manifesto, c.bio, c.experience, c.photo_url, c.symbol_image_url,
+             c.election_id, c.status, c.rejection_reason, c.created_at,
              f.faculty_name, d.department_name, p.program_name,
              e.title as election_title, e.position_title
       FROM candidates c
@@ -189,7 +185,7 @@ const getAllCandidates = async (req, res) => {
     const result = await db.query(query, params);
 
     const formatted = result.rows.map((row) => ({
-      ...row,
+      ...sanitizeCandidate(row),
       id: row.id,
       full_name: row.name || row.full_name || 'Candidate',
       student_id: row.registration_number || row.student_id || `ST-${row.id}`,
@@ -223,7 +219,10 @@ const getCandidatesByElection = async (req, res) => {
     const { status } = req.query; // e.g. 'approved' for student voter screen
 
     let query = `
-      SELECT c.*, f.faculty_name, d.department_name, p.program_name
+      SELECT c.id, c.name, c.name as full_name, c.party, c.party as party_name, c.slogan, c.motto,
+             c.manifesto, c.bio, c.experience, c.photo_url, c.symbol_image_url,
+             c.faculty_id, c.department_id, c.program_id, c.election_id, c.status, c.created_at,
+             f.faculty_name, d.department_name, p.program_name
       FROM candidates c
       JOIN faculties f ON c.faculty_id = f.id
       JOIN departments d ON c.department_id = d.id
@@ -240,7 +239,7 @@ const getCandidatesByElection = async (req, res) => {
     query += ' ORDER BY c.name ASC';
 
     const result = await db.query(query, params);
-    return res.status(200).json({ candidates: result.rows });
+    return res.status(200).json({ candidates: (result.rows || []).map(sanitizeCandidate) });
   } catch (error) {
     console.error('Get candidates error:', error);
     return res.status(500).json({ message: 'Server error fetching candidates.' });
@@ -302,7 +301,7 @@ const updateCandidateStatus = async (req, res) => {
       }
       return res.status(200).json({
         message: 'Re-upload requested! Candidate details reset in database for fresh candidate entry.',
-        candidate: resetRes.rows[0],
+        candidate: sanitizeCandidate(resetRes.rows[0]),
       });
     }
 
@@ -321,7 +320,7 @@ const updateCandidateStatus = async (req, res) => {
       return res.status(404).json({ message: 'Candidate nomination not found.' });
     }
 
-    const candidate = result.rows[0];
+    const candidate = sanitizeCandidate(result.rows[0]);
 
     return res.status(200).json({
       message: status === 'rejected'
@@ -369,19 +368,28 @@ const updateCandidateDetails = async (req, res) => {
 
     const candidate = candResult.rows[0];
 
+    // Ownership check: only the owning candidate/voter, admin, or superadmin may edit nomination details
+    const reqRole = req.user?.role;
+    const reqId = req.user?.id;
+    const reqEmail = (req.user?.email || '').toLowerCase().trim();
+    const isPrivileged = reqRole === 'admin' || reqRole === 'superadmin';
+    const isOwner =
+      (reqRole === 'candidate' && String(candidate.id) === String(reqId)) ||
+      (candidate.email && reqEmail && candidate.email.toLowerCase().trim() === reqEmail);
+
+    if (!isPrivileged && !isOwner) {
+      return res.status(403).json({ message: 'Forbidden. You can only update your own candidate nomination.' });
+    }
+
     let photo_url = candidate.photo_url;
     let symbol_image_url = candidate.symbol_image_url;
 
     if (req.files) {
       if (req.files.photo && req.files.photo[0]) {
         photo_url = `/uploads/${req.files.photo[0].filename}`;
-        const absPath = path.join(__dirname, '..', photo_url);
-        commitFileToGit(absPath, `Update candidate ballot campaign photo for ${candidate.name}`);
       }
       if (req.files.symbol && req.files.symbol[0]) {
         symbol_image_url = `/uploads/${req.files.symbol[0].filename}`;
-        const absPath = path.join(__dirname, '..', symbol_image_url);
-        commitFileToGit(absPath, `Update candidate electoral symbol image for ${candidate.name}`);
       }
     }
 
@@ -413,7 +421,7 @@ const updateCandidateDetails = async (req, res) => {
 
     return res.status(200).json({
       message: 'Candidate nomination details uploaded successfully & submitted for Admin Approval!',
-      candidate: updated.rows[0],
+      candidate: sanitizeCandidate(updated.rows[0]),
     });
   } catch (error) {
     console.error('Update candidate details error:', error);
@@ -426,32 +434,48 @@ const updateCandidateDetails = async (req, res) => {
  */
 const getMyNomination = async (req, res) => {
   try {
-    const candidateId = req.user?.id;
-    const candidateEmail = req.user?.email;
+    const userId = req.user?.id;
+    const userRole = req.user?.role;
+    const userEmail = (req.user?.email || '').trim().toLowerCase();
 
-    if (!candidateId && !candidateEmail) {
+    if (!userId && !userEmail) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    // Direct lookup on candidates table by candidate ID, email, or voter registration number/CNIC
-    const candRes = await db.query(
-      `SELECT c.*, e.title as election_title, e.candidate_apply_end, e.status as election_status
-       FROM candidates c
-       JOIN elections e ON c.election_id = e.id
-       WHERE c.id = $1 
-          OR (c.email IS NOT NULL AND c.email != '' AND LOWER(c.email) = LOWER($2))
-          OR c.registration_number = (SELECT registration_number FROM voters WHERE id = $1 LIMIT 1)
-          OR c.cnic = (SELECT cnic FROM voters WHERE id = $1 LIMIT 1)
-       ORDER BY c.created_at DESC LIMIT 1`,
-      [candidateId, candidateEmail || '']
-    );
+    // Strict role-aware lookup prevents voters.id vs candidates.id collision
+    const isCandidate = userRole === 'candidate';
+    const candRes = isCandidate
+      ? await db.query(
+          `SELECT c.id, c.name, c.father_name, c.cnic, c.registration_number, c.mobile_number, c.email,
+                  c.university_id, c.faculty_id, c.department_id, c.program_id, c.batch, c.semester, c.cgpa,
+                  c.party, c.slogan, c.motto, c.manifesto, c.bio, c.experience,
+                  c.photo_url, c.symbol_image_url, c.election_id, c.status, c.rejection_reason, c.created_at,
+                  e.title as election_title, e.position_title, e.candidate_apply_end, e.status as election_status
+           FROM candidates c
+           JOIN elections e ON c.election_id = e.id
+           WHERE c.id = $1
+           ORDER BY c.created_at DESC LIMIT 1`,
+          [userId]
+        )
+      : await db.query(
+          `SELECT c.id, c.name, c.father_name, c.cnic, c.registration_number, c.mobile_number, c.email,
+                  c.university_id, c.faculty_id, c.department_id, c.program_id, c.batch, c.semester, c.cgpa,
+                  c.party, c.slogan, c.motto, c.manifesto, c.bio, c.experience,
+                  c.photo_url, c.symbol_image_url, c.election_id, c.status, c.rejection_reason, c.created_at,
+                  e.title as election_title, e.position_title, e.candidate_apply_end, e.status as election_status
+           FROM candidates c
+           JOIN elections e ON c.election_id = e.id
+           WHERE c.email IS NOT NULL AND c.email != '' AND LOWER(c.email) = $1
+           ORDER BY c.created_at DESC LIMIT 1`,
+          [userEmail]
+        );
 
     if (candRes.rows.length === 0) {
       return res.status(200).json({ candidate: null });
     }
 
     const cand = candRes.rows[0];
-    const isDeadlinePassed = new Date() > new Date(cand.candidate_apply_end);
+    const isDeadlinePassed = cand.candidate_apply_end ? new Date() > new Date(cand.candidate_apply_end) : false;
 
     return res.status(200).json({
       candidate: cand,
@@ -468,33 +492,47 @@ const getMyNomination = async (req, res) => {
  */
 const convertToVoter = async (req, res) => {
   try {
-    const candidateId = req.user?.id;
-    const candidateEmail = req.user?.email;
+    if (req.user?.role !== 'candidate') {
+      return res.status(403).json({ message: 'Only candidate accounts can be converted to voters.' });
+    }
 
-    if (!candidateId && !candidateEmail) {
+    const candidateId = req.user?.id;
+    const candidateEmail = (req.user?.email || '').trim().toLowerCase();
+
+    if (!candidateId || !candidateEmail) {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
     const candRes = await db.query(
-      'SELECT * FROM candidates WHERE id = $1 OR email = $2 LIMIT 1',
+      'SELECT * FROM candidates WHERE id = $1 AND LOWER(email) = $2 LIMIT 1',
       [candidateId, candidateEmail]
     );
 
-    if (candRes.rows.length > 0) {
-      const c = candRes.rows[0];
-      // Move candidate into voters table
-      await db.query(`
-        INSERT INTO voters (
-          full_name, father_name, cnic, registration_number, mobile_number, email, password_hash,
-          university_id, faculty_id, department_id, program_id, batch, semester, cgpa,
-          profile_image_url, status, has_voted
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'active', false)
-      `, [c.name, c.father_name, c.cnic, c.registration_number, c.mobile_number, c.email, c.password_hash, c.university_id || 1, c.faculty_id || 1, c.department_id || 1, c.program_id || null, c.batch, c.semester, c.cgpa, c.photo_url]);
-
-      // Remove from candidates table
-      await db.query('DELETE FROM candidates WHERE id = $1', [c.id]);
+    if (candRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Candidate account not found.' });
     }
+
+    const c = candRes.rows[0];
+    if (c.status !== 'rejected') {
+      return res.status(400).json({ message: 'Only rejected candidate profiles can be converted to voter accounts.' });
+    }
+
+    // Move candidate into voters table (preserving password_hash & face_encoding)
+    await db.query(`
+      INSERT INTO voters (
+        full_name, father_name, cnic, registration_number, mobile_number, email, password_hash,
+        university_id, faculty_id, department_id, program_id, batch, semester, cgpa,
+        face_encoding, profile_image_url, status, has_voted
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'active', false)
+    `, [
+      c.name, c.father_name, c.cnic, c.registration_number, c.mobile_number, c.email, c.password_hash,
+      c.university_id || 1, c.faculty_id || 1, c.department_id || 1, c.program_id || null,
+      c.batch, c.semester, c.cgpa, c.face_encoding || null, c.photo_url,
+    ]);
+
+    // Remove from candidates table
+    await db.query('DELETE FROM candidates WHERE id = $1', [c.id]);
 
     return res.status(200).json({
       message: 'Account role converted to standard Voter. Profile automatically logging out...',

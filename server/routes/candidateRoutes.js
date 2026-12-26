@@ -23,7 +23,7 @@ router.get('/election/:election_id', getCandidatesByElection);
 router.get('/my-nomination', verifyToken, getMyNomination);
 
 // Convert rejected candidate to voter profile
-router.post('/convert-to-voter', verifyToken, convertToVoter);
+router.post('/convert-to-voter', verifyToken, requireRole(['candidate']), convertToVoter);
 
 // Candidate nomination registration (With candidate photo & candidate symbol upload)
 router.post(

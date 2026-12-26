@@ -14,6 +14,15 @@ export const getApiBaseUrl = () => {
 export const API_BASE_URL = getApiBaseUrl();
 export const SERVER_BASE_URL = API_BASE_URL.replace(/\/api\/?$/, '');
 
+export const resolveMediaUrl = (url) => {
+  if (!url || typeof url !== 'string') return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  const base = getApiBaseUrl().replace(/\/api\/?$/, '');
+  return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
@@ -64,6 +73,8 @@ export const authAPI = {
   studentLogin: (data) => api.post('/auth/student/login', data),
   adminLogin: (data) => api.post('/auth/admin/login', data),
   superadminLogin: (data) => api.post('/auth/superadmin/login', data),
+  forgotPassword: (email) => api.post('/auth/forgot-password', { email }),
+  resetPassword: (data) => api.post('/auth/reset-password', data),
 };
 
 export const studentAPI = {
@@ -77,10 +88,15 @@ export const studentAPI = {
 export const universityAPI = {
   getAll: () => api.get('/universities'),
   getById: (id) => api.get(`/universities/${id}`),
-  create: (formData) =>
-    api.post('/universities', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  create: (data) =>
+    data instanceof FormData
+      ? api.post('/universities', data, { headers: { 'Content-Type': undefined } })
+      : api.post('/universities', data),
+  update: (id, data) =>
+    data instanceof FormData
+      ? api.put(`/universities/${id}`, data, { headers: { 'Content-Type': undefined } })
+      : api.put(`/universities/${id}`, data),
+  delete: (id) => api.delete(`/universities/${id}`),
 };
 
 export const academicAPI = {
@@ -92,9 +108,13 @@ export const academicAPI = {
   getPrograms: (deptId) => api.get(`/academic-structure/department/${deptId}/programs`),
   getHierarchy: (uniId) => api.get(`/academic-structure/hierarchy/${uniId}`),
   createFaculty: (data) => api.post('/academic-structure/faculties', data),
+  updateFaculty: (id, data) => api.put(`/academic-structure/faculties/${id}`, data),
+  deleteFaculty: (id) => api.delete(`/academic-structure/faculties/${id}`),
   createDepartment: (data) => api.post('/academic-structure/departments', data),
-  createProgram: (data) => api.post('/academic-structure/programs', data),
+  updateDepartment: (id, data) => api.put(`/academic-structure/departments/${id}`, data),
   deleteDepartment: (id) => api.delete(`/academic-structure/departments/${id}`),
+  createProgram: (data) => api.post('/academic-structure/programs', data),
+  updateProgram: (id, data) => api.put(`/academic-structure/programs/${id}`, data),
   deleteProgram: (id) => api.delete(`/academic-structure/programs/${id}`),
 };
 
@@ -121,15 +141,25 @@ export const electionAPI = {
   getAll: (params) => api.get('/elections', { params }),
   getById: (id) => api.get(`/elections/${id}`),
   create: (data) => api.post('/elections', data),
+  updateSchedule: (id, data) => api.put(`/elections/${id}/schedule`, data),
   extendTime: (id, new_voting_end) => api.put(`/elections/${id}/extend`, { new_voting_end }),
+  submitResults: (id) => api.put(`/elections/${id}/submit-results`),
   getResults: (id) => api.get(`/elections/${id}/results`),
 };
 
 export const voteAPI = {
-  requestOTP: (electionId) => api.post('/votes/request-otp', { election_id: electionId }),
+  getOtpStatus: (electionId) => api.get(`/votes/otp-status/${electionId}`),
+  requestOTP: (electionId, options = {}) => api.post('/votes/request-otp', { election_id: electionId, ...options }),
   verifyOTP: (electionId, otpCode) => api.post('/votes/verify-otp', { election_id: electionId, otp_code: otpCode }),
-  verifyFace: (electionId, faceDescriptor) => api.post('/votes/verify-face', { election_id: electionId, face_descriptor: faceDescriptor }),
+  verifyFace: (electionId, faceDescriptor, verificationToken) =>
+    api.post('/votes/verify-face', {
+      election_id: electionId,
+      face_descriptor: faceDescriptor,
+      ...(verificationToken ? { verification_token: verificationToken } : {}),
+    }),
+  logLockout: (payload) => api.post('/votes/log-lockout', payload),
   getStatus: (electionId) => api.get(`/votes/status/${electionId}`),
+  getTally: (electionId) => api.get(`/elections/${electionId}/results`),
   castVote: (payloadOrElectionId, maybeCandidateId) => {
     if (typeof payloadOrElectionId === 'object' && payloadOrElectionId !== null) {
       return api.post('/votes/cast', payloadOrElectionId);
@@ -142,6 +172,9 @@ export const superadminAPI = {
   getDashboard: () => api.get('/superadmin/dashboard'),
   getAdmins: () => api.get('/superadmin/admins'),
   createAdmin: (data) => api.post('/superadmin/admins', data),
+  updateAdminStatus: (id, status) => api.put(`/superadmin/admins/${id}/status`, { status }),
+  updateAdminPassword: (id, new_password) => api.put(`/superadmin/admins/${id}/password`, { new_password }),
+  getSettings: () => api.get('/superadmin/settings'),
 };
 
 export const adminAPI = {

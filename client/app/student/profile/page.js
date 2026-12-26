@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import StudentSidebar from '../../../components/StudentSidebar';
-import { studentAPI, candidateAPI } from '../../../lib/api';
+import { studentAPI, candidateAPI, resolveMediaUrl } from '../../../lib/api';
 import {
   User,
   ShieldCheck,
@@ -25,22 +25,23 @@ export default function StudentProfilePage() {
   const router = useRouter();
 
   const [student, setStudent] = useState({
-    full_name: 'Abdullah',
-    email: 'abdullahakram.official.810@gmail.com',
-    cnic: '3456787654567',
-    registration_number: 'FA22BCS056',
-    mobile_number: '03096932637',
-    father_name: 'Muhammad Akram',
-    university_name: 'COMSATS University Islamabad',
-    faculty_name: 'Department of Computer Science',
-    department_name: 'Department of Computer Science',
-    program_name: 'BS Computer Science',
+    full_name: '',
+    email: '',
+    cnic: '',
+    registration_number: '',
+    mobile_number: '',
+    father_name: '',
+    university_name: '',
+    faculty_name: '',
+    department_name: '',
+    program_name: '',
     user_role: 'voter',
     status: 'active',
-    created_at: '2026-01-15',
+    created_at: null,
     profile_image_url: null,
     photo_url: null,
     face_encoding: null,
+    has_biometrics: false,
   });
 
   const [nomination, setNomination] = useState(null);
@@ -60,11 +61,6 @@ export default function StudentProfilePage() {
           setStudent((prev) => ({
             ...prev,
             ...parsed,
-            university_name: parsed.university_name || 'COMSATS University Islamabad',
-            department_name: parsed.department_name || 'Department of Computer Science',
-            program_name: parsed.program_name || 'BS Computer Science',
-            father_name: parsed.father_name || 'Muhammad Akram',
-            mobile_number: parsed.mobile_number || '03096932637',
             profile_image_url: parsed.profile_image_url || parsed.photo_url || prev.profile_image_url,
           }));
         } catch (e) {}
@@ -76,11 +72,6 @@ export default function StudentProfilePage() {
         setStudent((prev) => ({
           ...prev,
           ...fetched,
-          university_name: fetched.university_name || 'COMSATS University Islamabad',
-          department_name: fetched.department_name || 'Department of Computer Science',
-          program_name: fetched.program_name || 'BS Computer Science',
-          father_name: fetched.father_name || 'Muhammad Akram',
-          mobile_number: fetched.mobile_number || '03096932637',
           profile_image_url: fetched.profile_image_url || fetched.photo_url || prev.profile_image_url,
         }));
       }
@@ -111,14 +102,14 @@ export default function StudentProfilePage() {
               </span>
               <span className="px-2.5 py-0.5 bg-[#a0f399] text-[#005312] text-[10px] font-extrabold rounded-full uppercase tracking-wider flex items-center space-x-1">
                 <CheckCircle2 className="w-3 h-3" />
-                <span>{student.status.toUpperCase()}</span>
+                <span>{(student.status || 'active').toUpperCase()}</span>
               </span>
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold text-[#1b1c1a] mt-2">
-              {student.full_name}
+              {student.full_name || (loading ? 'Loading...' : '—')}
             </h1>
             <p className="text-xs text-[#717a6d]">
-              Verified Student Account • {student.university_name}
+              Verified Student Account • {student.university_name || '—'}
             </p>
           </div>
 
@@ -154,11 +145,11 @@ export default function StudentProfilePage() {
               <div className="relative mt-4 w-28 h-28 rounded-full border-4 border-white shadow-lg overflow-hidden bg-[#e9e8e4] flex items-center justify-center">
                 {student.profile_image_url ? (
                   <img
-                    src={student.profile_image_url.startsWith('http') ? student.profile_image_url : `http://localhost:5000${student.profile_image_url}`}
-                    alt={student.full_name}
+                    src={resolveMediaUrl(student.profile_image_url)}
+                    alt={student.full_name || 'Student'}
                     className="w-full h-full object-cover"
                   />
-                ) : student.face_encoding ? (
+                ) : student.has_biometrics || student.face_encoding ? (
                   <div className="w-full h-full bg-[#00450d]/10 flex flex-col items-center justify-center text-[#00450d] p-2">
                     <User className="w-12 h-12" />
                     <span className="text-[9px] font-bold mt-1 bg-[#a0f399] px-2 py-0.5 rounded-full text-[#005312]">
@@ -170,28 +161,36 @@ export default function StudentProfilePage() {
                 )}
               </div>
 
-              <h2 className="text-lg font-bold text-[#1b1c1a] mt-4">{student.full_name}</h2>
-              <p className="text-xs text-[#00450d] font-semibold">{student.registration_number}</p>
+              <h2 className="text-lg font-bold text-[#1b1c1a] mt-4">{student.full_name || '—'}</h2>
+              <p className="text-xs text-[#00450d] font-semibold">{student.registration_number || '—'}</p>
 
               <div className="mt-3 inline-flex items-center space-x-1.5 px-3 py-1 bg-[#f4f4f0] border border-[#c0c9bb] rounded-full text-xs font-bold text-[#1b1c1a]">
                 <ShieldCheck className="w-4 h-4 text-[#1b6d24]" />
-                <span className="capitalize">{student.user_role} Account</span>
+                <span className="capitalize">{student.user_role || 'voter'} Account</span>
               </div>
 
               <div className="mt-6 w-full pt-4 border-t border-[#c0c9bb]/60 space-y-2 text-left text-xs">
                 <div className="flex items-center justify-between text-[#717a6d]">
                   <span>Member Since</span>
                   <span className="font-semibold text-[#1b1c1a]">
-                    {new Date(student.created_at || Date.now()).toLocaleDateString('en-US', {
-                      month: 'short',
-                      year: 'numeric',
-                    })}
+                    {student.created_at
+                      ? new Date(student.created_at).toLocaleDateString('en-US', {
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : '—'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[#717a6d]">
                   <span>Biometric Status</span>
-                  <span className="font-bold text-[#005312] bg-[#a0f399] px-2 py-0.5 rounded-md text-[10px]">
-                    REGISTERED
+                  <span
+                    className={`font-bold px-2 py-0.5 rounded-md text-[10px] ${
+                      student.has_biometrics || student.face_encoding
+                        ? 'text-[#005312] bg-[#a0f399]'
+                        : 'text-[#6c3a00] bg-[#ffe0b2]'
+                    }`}
+                  >
+                    {student.has_biometrics || student.face_encoding ? 'REGISTERED' : 'NOT REGISTERED'}
                   </span>
                 </div>
               </div>
@@ -265,7 +264,7 @@ export default function StudentProfilePage() {
                     <User className="w-3.5 h-3.5 text-[#00450d]" />
                     <span>Full Name</span>
                   </span>
-                  <p className="text-sm font-bold text-[#1b1c1a]">{student.full_name}</p>
+                  <p className="text-sm font-bold text-[#1b1c1a]">{student.full_name || '—'}</p>
                 </div>
 
                 <div className="p-3.5 bg-[#faf9f5] rounded-xl border border-[#c0c9bb]/60 space-y-1">
@@ -273,7 +272,7 @@ export default function StudentProfilePage() {
                     <CreditCard className="w-3.5 h-3.5 text-[#00450d]" />
                     <span>CNIC Number</span>
                   </span>
-                  <p className="text-sm font-bold text-[#1b1c1a]">{student.cnic}</p>
+                  <p className="text-sm font-bold text-[#1b1c1a]">{student.cnic || '—'}</p>
                 </div>
 
                 <div className="p-3.5 bg-[#faf9f5] rounded-xl border border-[#c0c9bb]/60 space-y-1">
@@ -281,7 +280,7 @@ export default function StudentProfilePage() {
                     <GraduationCap className="w-3.5 h-3.5 text-[#00450d]" />
                     <span>Registration Number</span>
                   </span>
-                  <p className="text-sm font-bold text-[#1b1c1a]">{student.registration_number}</p>
+                  <p className="text-sm font-bold text-[#1b1c1a]">{student.registration_number || '—'}</p>
                 </div>
 
                 <div className="p-3.5 bg-[#faf9f5] rounded-xl border border-[#c0c9bb]/60 space-y-1">
@@ -289,7 +288,7 @@ export default function StudentProfilePage() {
                     <Mail className="w-3.5 h-3.5 text-[#00450d]" />
                     <span>Email Address</span>
                   </span>
-                  <p className="text-sm font-bold text-[#1b1c1a] truncate">{student.email}</p>
+                  <p className="text-sm font-bold text-[#1b1c1a] truncate">{student.email || '—'}</p>
                 </div>
 
                 <div className="p-3.5 bg-[#faf9f5] rounded-xl border border-[#c0c9bb]/60 space-y-1">
@@ -297,7 +296,7 @@ export default function StudentProfilePage() {
                     <Phone className="w-3.5 h-3.5 text-[#00450d]" />
                     <span>Mobile Number</span>
                   </span>
-                  <p className="text-sm font-bold text-[#1b1c1a]">{student.mobile_number}</p>
+                  <p className="text-sm font-bold text-[#1b1c1a]">{student.mobile_number || 'Not provided'}</p>
                 </div>
 
                 <div className="p-3.5 bg-[#faf9f5] rounded-xl border border-[#c0c9bb]/60 space-y-1">
@@ -305,7 +304,7 @@ export default function StudentProfilePage() {
                     <Building2 className="w-3.5 h-3.5 text-[#00450d]" />
                     <span>University</span>
                   </span>
-                  <p className="text-sm font-bold text-[#1b1c1a]">{student.university_name}</p>
+                  <p className="text-sm font-bold text-[#1b1c1a]">{student.university_name || '—'}</p>
                 </div>
               </div>
             </div>
@@ -321,14 +320,14 @@ export default function StudentProfilePage() {
                 <div className="p-3.5 bg-[#e8f5e9] rounded-xl border border-[#a0f399]">
                   <span className="text-[10px] font-extrabold text-[#005312] uppercase block">🏢 Department Name</span>
                   <p className="text-xs font-black text-[#00450d] mt-1">
-                    {student.department_name || 'Department of Computer Science'}
+                    {student.department_name || '—'}
                   </p>
                 </div>
 
                 <div className="p-3.5 bg-[#faf9f5] rounded-xl border border-[#c0c9bb]/60">
                   <span className="text-[10px] font-extrabold text-[#717a6d] uppercase">🎓 Degree / Program Name</span>
                   <p className="text-xs font-bold text-[#1b1c1a] mt-1">
-                    {student.program_name || 'BS Computer Science'}
+                    {student.program_name || '—'}
                   </p>
                 </div>
               </div>

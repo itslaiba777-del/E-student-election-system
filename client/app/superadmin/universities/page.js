@@ -125,8 +125,8 @@ export default function SuperAdminUniversitiesPage() {
     e.stopPropagation();
     setEditingUniversity(uni);
     setFormData({
-      name: uni.name,
-      registration_number_pattern: uni.registration_number_pattern || '2024-CS-101',
+      name: uni.university_name || uni.name || '',
+      registration_number_pattern: uni.registration_number_pattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
       logo_url: uni.logo_url || '',
     });
     setIsModalOpen(true);
@@ -142,40 +142,32 @@ export default function SuperAdminUniversitiesPage() {
     e.preventDefault();
     setProcessing(true);
 
+    const payload = {
+      university_name: formData.name.trim(),
+      registration_number_pattern: formData.registration_number_pattern,
+    };
+
     try {
       if (editingUniversity) {
-        await universityAPI.update(editingUniversity.id, formData);
+        const res = await universityAPI.update(editingUniversity.id, payload);
+        const updated = res.data?.university || { ...editingUniversity, ...payload, name: payload.university_name };
         setUniversities((prev) =>
-          prev.map((u) => (u.id === editingUniversity.id ? { ...u, ...formData } : u))
+          prev.map((u) => (u.id === editingUniversity.id ? { ...u, ...updated, name: updated.university_name || updated.name } : u))
         );
       } else {
-        const res = await universityAPI.create(formData);
-        const newUni = res.data.university || {
-          id: Date.now(),
-          ...formData,
-          code: `UNI-${Math.floor(100 + Math.random() * 900)}`,
-          faculty_count: 0,
-          student_count: 0,
-          date_added: 'Just now',
-        };
-        setUniversities((prev) => [newUni, ...prev]);
+        const res = await universityAPI.create(payload);
+        if (res.data?.university) {
+          const created = res.data.university;
+          setUniversities((prev) => [{ ...created, name: created.university_name || created.name }, ...prev]);
+        } else {
+          await fetchUniversities();
+        }
       }
+      setIsModalOpen(false);
     } catch (err) {
-      console.warn('University save API fallback:', err);
-      if (!editingUniversity) {
-        const fallbackUni = {
-          id: Date.now(),
-          ...formData,
-          code: `UNI-${Math.floor(100 + Math.random() * 900)}`,
-          faculty_count: 0,
-          student_count: 0,
-          date_added: 'Just now',
-        };
-        setUniversities((prev) => [fallbackUni, ...prev]);
-      }
+      alert(err.response?.data?.message || 'Failed to save university.');
     } finally {
       setProcessing(false);
-      setIsModalOpen(false);
     }
   };
 
@@ -185,13 +177,13 @@ export default function SuperAdminUniversitiesPage() {
 
     try {
       await universityAPI.delete(deletingUniversity.id);
-    } catch (err) {
-      console.warn('University delete API fallback:', err);
-    } finally {
       setUniversities((prev) => prev.filter((u) => u.id !== deletingUniversity.id));
-      setProcessing(false);
       setIsDeleteModalOpen(false);
       setDeletingUniversity(null);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete university.');
+    } finally {
+      setProcessing(false);
     }
   };
 
@@ -199,12 +191,13 @@ export default function SuperAdminUniversitiesPage() {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      router.push('/select-university');
+      sessionStorage.clear();
+      router.push('/');
     }
   };
 
   const filteredUniversities = universities.filter((u) =>
-    u.name.toLowerCase().includes(searchQuery.toLowerCase())
+    (u.university_name || u.name || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   const totalPages = Math.ceil(filteredUniversities.length / itemsPerPage) || 1;
@@ -407,11 +400,11 @@ export default function SuperAdminUniversitiesPage() {
                     <td className="px-6 py-4">
                       <div className="flex items-center space-x-4">
                         <div className="w-12 h-12 rounded-xl bg-[#a0f399] border border-[#00450d] flex items-center justify-center font-black text-[#00450d] text-base shrink-0">
-                          {uni.name.charAt(0)}
+                          {(uni.university_name || uni.name || '?').charAt(0).toUpperCase()}
                         </div>
                         <div>
                           <p className="text-xs font-extrabold text-[#00450d] group-hover:underline">
-                            {uni.name}
+                            {uni.university_name || uni.name || 'University'}
                           </p>
                           <p className="text-[11px] text-[#717a6d] font-mono mt-0.5">
                             {uni.code || 'UNI-DEFAULT'}

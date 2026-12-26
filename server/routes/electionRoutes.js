@@ -5,6 +5,7 @@ const {
   getElections,
   getElectionById,
   extendVotingTime,
+  submitElectionResults,
   getElectionResults,
   updateElectionSchedule,
   getScheduleLogs,
@@ -21,8 +22,9 @@ router.get('/:id', getElectionById);
 // Create election (SuperAdmin or Admin)
 router.post('/', verifyToken, requireRole(['superadmin', 'admin']), createElection);
 
-// Dynamic Schedule Update / Extension
-router.put('/:election_id/schedule', verifyToken, requireRole(['admin', 'superadmin']), updateElectionSchedule);
+// Dynamic Schedule Update / Extension & Scope Assignment
+router.put('/:election_id/schedule', verifyToken, requireRole(['admin', 'superadmin']), requireAdminPermission('can_extend_voting_time'), updateElectionSchedule);
+router.put('/:election_id', verifyToken, requireRole(['admin', 'superadmin']), requireAdminPermission(null), updateElectionSchedule);
 
 // Get schedule history audit trail
 router.get('/:election_id/schedule-history', verifyToken, requireRole(['admin', 'superadmin']), getScheduleLogs);
@@ -34,6 +36,15 @@ router.put(
   requireRole(['admin', 'superadmin']),
   requireAdminPermission('can_extend_voting_time'),
   extendVotingTime
+);
+
+// Officially submit closed election results to SuperAdmin
+router.put(
+  '/:election_id/submit-results',
+  verifyToken,
+  requireRole(['admin', 'superadmin']),
+  requireAdminPermission('can_submit_results'),
+  submitElectionResults
 );
 
 // Get election results (Available when election is closed)

@@ -1,8 +1,8 @@
 const jwt = require('jsonwebtoken');
-require('dotenv').config();
+const { getJwtSecret, JWT_ALGORITHM } = require('../utils/jwtConfig');
 
 /**
- * Middleware to verify JWT token and extract user details
+ * Middleware to verify JWT token and extract user details (no hardcoded fallback secrets)
  */
 const verifyToken = (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -12,14 +12,7 @@ const verifyToken = (req, res, next) => {
 
   const token = authHeader.split(' ')[1];
   try {
-    let decoded;
-    const primarySecret = process.env.JWT_SECRET || 'super_secret_jwt_key_university_evoting_2026';
-    const fallbackSecret = 'campus_vote_super_secret_key_2024_change_this';
-    try {
-      decoded = jwt.verify(token, primarySecret);
-    } catch (err1) {
-      decoded = jwt.verify(token, fallbackSecret);
-    }
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: [JWT_ALGORITHM] });
     req.user = decoded;
     next();
   } catch (error) {
@@ -32,7 +25,7 @@ const verifyToken = (req, res, next) => {
 
 /**
  * Role-based authorization middleware factory
- * @param {Array<string>} allowedRoles Roles permitted to access route e.g. ['superadmin', 'admin', 'student']
+ * @param {Array<string>} allowedRoles Roles permitted to access route e.g. ['superadmin', 'admin', 'voter', 'candidate']
  */
 const requireRole = (allowedRoles) => {
   return (req, res, next) => {

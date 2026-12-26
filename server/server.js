@@ -21,13 +21,16 @@ const voteRoutes = require('./routes/voteRoutes');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Enable CORS and JSON body parsing
+// Enable CORS and JSON body parsing (10mb allows base64 face capture photos during registration)
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Serve static uploads folder (candidate photos, symbols, logos, face captures)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Serve static uploads folder (candidate photos, symbols, logos, profile pics)
+app.use('/uploads', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  next();
+}, express.static(path.join(__dirname, 'uploads')));
 
 // Register API Routes
 app.use('/api/auth', authRoutes);
@@ -55,22 +58,44 @@ app.get('/', (req, res) => {
   });
 });
 
-// Health check endpoint
+// Health check endpoint (reports REAL PostgreSQL status instead of always returning 200)
 app.get('/api/health', async (req, res) => {
   try {
-    const dbCheck = await db.query('SELECT NOW()');
+    const dbCheck = await db.pool.query('SELECT NOW()');
     return res.status(200).json({
       status: 'OK',
-      message: 'University Student E-Voting System API is running smoothly.',
-      db_time: dbCheck.rows && dbCheck.rows[0] ? dbCheck.rows[0].now : new Date().toISOString(),
+      database: 'connected',
+      message: 'University Student E-Voting System API is connected to PostgreSQL.',
+      db_time: dbCheck.rows[0].now,
     });
   } catch (err) {
-    return res.status(200).json({
-      status: 'OK',
-      message: 'University Student E-Voting System API is running smoothly.',
-      db_time: new Date().toISOString(),
+    return res.status(503).json({
+      status: 'DEGRADED',
+      database: 'disconnected',
+      message: 'API is running, but PostgreSQL database connection failed.',
+      error_code: err.code || null,
+      error: err.message,
     });
   }
+});
+
+// Global error handler (returns clean JSON instead of HTML stack traces for Multer / JSON errors)
+app.use((err, req, res, next) => {
+  if (!err) return next();
+  if (err.name === 'MulterError') {
+    const msg = err.code === 'LIMIT_FILE_SIZE'
+      ? 'Uploaded file is too large. Maximum allowed size is 5 MB.'
+      : err.message || 'File upload error.';
+    return res.status(400).json({ message: msg });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'Request payload is too large. Please retake a smaller photo and try again.' });
+  }
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Invalid JSON payload.' });
+  }
+  console.error('Unhandled API error:', err.message);
+  return res.status(err.status || 400).json({ message: err.message || 'Unexpected server error.' });
 });
 
 // Initialize database tables, SuperAdmin credentials & system branding

@@ -22,22 +22,22 @@ export default function CandidateStep4ReviewSubmitPage() {
   const { selectedUniversity, capturedFaceImage } = useStudentFlow();
 
   const [step1Data, setStep1Data] = useState({
-    cnic: '34567-8765456-7',
-    registration_number: 'FA22-BCS-056',
+    cnic: '',
+    registration_number: '',
   });
 
   const [step2Data, setStep2Data] = useState({
-    full_name: 'Abdullah Akram',
-    father_name: 'Muhammad Akram',
-    mobile_number: '03096932637',
-    email: 'candidate.abdullah@university.edu',
-    password: 'password123',
-    department_id: '1',
-    election_id: '1',
-    party_name: 'Insaf Student Federation',
-    party_slogan: 'Empowering Student Voice with Integrity',
-    manifesto: 'Promoting student welfare, campus digital tools, and transparent elections.',
-    symbol_url: '/uploads/default-symbol.png',
+    full_name: '',
+    father_name: '',
+    mobile_number: '',
+    email: '',
+    password: '',
+    department_id: '',
+    election_id: '',
+    party_name: '',
+    party_slogan: '',
+    manifesto: '',
+    symbol_url: '',
   });
 
   const [agreed, setAgreed] = useState(false);
@@ -185,7 +185,7 @@ export default function CandidateStep4ReviewSubmitPage() {
               )}
             </div>
             <span className="text-[10px] font-bold text-[#005312] bg-[#a0f399] px-2 py-0.5 rounded-full">
-              Hashed & Saved to Git Repo
+              {capturedFaceImage ? 'Face Scan Captured' : 'Face Scan Pending'}
             </span>
           </div>
 
