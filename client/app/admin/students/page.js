@@ -26,9 +26,20 @@ import {
 } from 'lucide-react';
 
 import { API_BASE_URL, SERVER_BASE_URL } from '../../../lib/api';
+import { useBranding } from '../../../context/BrandingContext';
+import {
+  sanitizeLettersOnly,
+  formatCNIC,
+  CNIC_MAX_LENGTH,
+  formatPkMobile,
+  PK_MOBILE_MAX_LENGTH,
+  PK_MOBILE_PREFIX,
+} from '../../../lib/inputMasks';
+import { formatByRegistrationPattern, getMaskMaxLength } from '../../../lib/regPattern';
 
 export default function AdminStudentVerificationPage() {
   const router = useRouter();
+  const { registrationPattern } = useBranding();
 
   const [hasPermission, setHasPermission] = useState(true);
   const [students, setStudents] = useState([]);
@@ -567,7 +578,7 @@ export default function AdminStudentVerificationPage() {
                         type="text"
                         required
                         value={editForm.full_name}
-                        onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+                        onChange={(e) => setEditForm({ ...editForm, full_name: sanitizeLettersOnly(e.target.value) })}
                         className="w-full bg-[#faf9f5] border border-[#c0c9bb] rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#00450d] outline-none"
                       />
                     </div>
@@ -578,7 +589,7 @@ export default function AdminStudentVerificationPage() {
                         type="text"
                         required
                         value={editForm.father_name}
-                        onChange={(e) => setEditForm({ ...editForm, father_name: e.target.value })}
+                        onChange={(e) => setEditForm({ ...editForm, father_name: sanitizeLettersOnly(e.target.value) })}
                         className="w-full bg-[#faf9f5] border border-[#c0c9bb] rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#00450d] outline-none"
                       />
                     </div>
@@ -588,8 +599,14 @@ export default function AdminStudentVerificationPage() {
                       <input
                         type="text"
                         required
+                        maxLength={getMaskMaxLength(registrationPattern)}
                         value={editForm.registration_number}
-                        onChange={(e) => setEditForm({ ...editForm, registration_number: e.target.value })}
+                        onChange={(e) =>
+                          setEditForm((prev) => ({
+                            ...prev,
+                            registration_number: formatByRegistrationPattern(e.target.value, registrationPattern, prev.registration_number),
+                          }))
+                        }
                         className="w-full bg-[#faf9f5] border border-[#c0c9bb] rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#00450d] outline-none font-mono"
                       />
                     </div>
@@ -598,9 +615,11 @@ export default function AdminStudentVerificationPage() {
                       <label className="block text-xs font-bold text-[#1b1c1a] mb-1">CNIC Number</label>
                       <input
                         type="text"
+                        inputMode="numeric"
                         required
+                        maxLength={CNIC_MAX_LENGTH}
                         value={editForm.cnic}
-                        onChange={(e) => setEditForm({ ...editForm, cnic: e.target.value })}
+                        onChange={(e) => setEditForm({ ...editForm, cnic: formatCNIC(e.target.value) })}
                         className="w-full bg-[#faf9f5] border border-[#c0c9bb] rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#00450d] outline-none font-mono"
                       />
                     </div>
@@ -619,11 +638,18 @@ export default function AdminStudentVerificationPage() {
                     <div>
                       <label className="block text-xs font-bold text-[#1b1c1a] mb-1">Mobile Number</label>
                       <input
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
                         required
+                        maxLength={PK_MOBILE_MAX_LENGTH}
                         value={editForm.mobile_number}
-                        onChange={(e) => setEditForm({ ...editForm, mobile_number: e.target.value })}
-                        className="w-full bg-[#faf9f5] border border-[#c0c9bb] rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-[#00450d] outline-none"
+                        onFocus={() => {
+                          if (!editForm.mobile_number) {
+                            setEditForm((prev) => ({ ...prev, mobile_number: PK_MOBILE_PREFIX }));
+                          }
+                        }}
+                        onChange={(e) => setEditForm({ ...editForm, mobile_number: formatPkMobile(e.target.value) })}
+                        className="w-full bg-[#faf9f5] border border-[#c0c9bb] rounded-xl px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-[#00450d] outline-none"
                       />
                     </div>
                   </div>

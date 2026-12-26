@@ -257,6 +257,20 @@ const updateStudentDetails = async (req, res) => {
       return res.status(400).json({ message: `Invalid status value. Allowed: ${ALLOWED_STATUSES.join(', ')}` });
     }
 
+    const { isValidAlphaName, isValidCNIC, isValidPkMobile } = require('../utils/inputValidators');
+    if (full_name && full_name.trim() && !isValidAlphaName(full_name)) {
+      return res.status(400).json({ message: 'Full Name must contain alphabets (letters) only.' });
+    }
+    if (father_name && father_name.trim() && !isValidAlphaName(father_name)) {
+      return res.status(400).json({ message: 'Father Name must contain alphabets (letters) only.' });
+    }
+    if (cnic && cnic.trim() && !isValidCNIC(cnic)) {
+      return res.status(400).json({ message: 'CNIC must be 13 digits in format XXXXX-XXXXXXX-X.' });
+    }
+    if (mobile_number && mobile_number.trim() && !isValidPkMobile(mobile_number)) {
+      return res.status(400).json({ message: 'Mobile number must be in format +92 3XX-XXXXXXX.' });
+    }
+
     const checkRes = await db.query('SELECT id, university_id, faculty_id, department_id FROM voters WHERE id = $1', [voterId]);
     if (!checkRes.rows || checkRes.rows.length === 0) {
       return res.status(404).json({ message: 'Voter profile not found.' });

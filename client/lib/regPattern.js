@@ -122,3 +122,63 @@ export const getPatternHelperText = (pattern) => {
   }
   return `Required format pattern: ${pattern.trim()}`;
 };
+
+export const getMaskMaxLength = (pattern) => {
+  if (!isMaskPattern(pattern)) return undefined;
+  return pattern.trim().length;
+};
+
+/**
+ * Live input formatter for simple masks (A = letter, 0 = digit, separators auto-inserted).
+ * Rejects wrong character types per slot, auto-uppercases letters, and hard-stops at mask length.
+ */
+export const formatByRegistrationPattern = (value, pattern, prevValue = '') => {
+  if (!isMaskPattern(pattern)) return String(value || '');
+
+  const mask = pattern.trim();
+  const raw = String(value || '');
+  const isDeleting = Boolean(prevValue) && raw.length < String(prevValue).length;
+
+  let out = '';
+  let r = 0;
+  let m = 0;
+
+  while (m < mask.length && r < raw.length) {
+    const mc = mask[m];
+    if (mc === 'A' || mc === 'a') {
+      while (r < raw.length && !/[A-Za-z]/.test(raw[r])) {
+        r++;
+      }
+      if (r < raw.length) {
+        out += raw[r].toUpperCase();
+        r++;
+        m++;
+      }
+    } else if (mc === '0') {
+      while (r < raw.length && !/[0-9]/.test(raw[r])) {
+        r++;
+      }
+      if (r < raw.length) {
+        out += raw[r];
+        r++;
+        m++;
+      }
+    } else {
+      out += mc;
+      if (raw[r] === mc) {
+        r++;
+      }
+      m++;
+    }
+  }
+
+  // Auto-insert upcoming separator(s) when typing forward (not when deleting with Backspace)
+  if (!isDeleting && out.length > 0) {
+    while (m < mask.length && mask[m] !== 'A' && mask[m] !== 'a' && mask[m] !== '0') {
+      out += mask[m];
+      m++;
+    }
+  }
+
+  return out.slice(0, mask.length);
+};

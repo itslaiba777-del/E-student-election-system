@@ -34,7 +34,23 @@ import {
   generateExampleFromPattern,
   validateRegistrationNumber,
   getPatternHelperText,
+  getMaskMaxLength,
+  formatByRegistrationPattern,
 } from '../lib/regPattern';
+import {
+  sanitizeLettersOnly,
+  isValidLettersOnly,
+  formatCNIC,
+  isValidCNIC,
+  CNIC_MAX_LENGTH,
+  PK_MOBILE_PREFIX,
+  PK_MOBILE_MAX_LENGTH,
+  formatPkMobile,
+  isValidPkMobile,
+  formatBatch,
+  formatSemester,
+  formatCgpa,
+} from '../lib/inputMasks';
 
 export default function UnifiedAuthHub() {
   const router = useRouter();
@@ -61,7 +77,7 @@ export default function UnifiedAuthHub() {
   const [regForm, setRegForm] = useState({
     full_name: '',
     father_name: '',
-    mobile_number: '',
+    mobile_number: PK_MOBILE_PREFIX,
     email: '',
     registration_number: '',
     cnic: '',
@@ -314,6 +330,23 @@ export default function UnifiedAuthHub() {
       return;
     }
 
+    if (!isValidLettersOnly(regForm.full_name)) {
+      setError('Full Name must contain alphabets (letters) only.');
+      return;
+    }
+    if (!isValidLettersOnly(regForm.father_name)) {
+      setError('Father Name must contain alphabets (letters) only.');
+      return;
+    }
+    if (!isValidPkMobile(regForm.mobile_number)) {
+      setError('Please enter a complete Pakistani mobile number (+92 3XX-XXXXXXX).');
+      return;
+    }
+    if (!isValidCNIC(regForm.cnic)) {
+      setError('Please enter a complete 13-digit CNIC number (XXXXX-XXXXXXX-X).');
+      return;
+    }
+
     if (activeRegPattern && !validateRegistrationNumber(regForm.registration_number, activeRegPattern)) {
       setError(
         activeRegExample
@@ -339,6 +372,23 @@ export default function UnifiedAuthHub() {
 
     if (!regForm.email || !regForm.password || !regForm.cnic || !regForm.registration_number) {
       setError('Please fill in all required basic details.');
+      return;
+    }
+
+    if (!isValidLettersOnly(regForm.full_name)) {
+      setError('Full Name must contain alphabets (letters) only.');
+      return;
+    }
+    if (!isValidLettersOnly(regForm.father_name)) {
+      setError('Father Name must contain alphabets (letters) only.');
+      return;
+    }
+    if (!isValidPkMobile(regForm.mobile_number)) {
+      setError('Please enter a complete Pakistani mobile number (+92 3XX-XXXXXXX).');
+      return;
+    }
+    if (!isValidCNIC(regForm.cnic)) {
+      setError('Please enter a complete 13-digit CNIC number (XXXXX-XXXXXXX-X).');
       return;
     }
 
@@ -727,7 +777,7 @@ export default function UnifiedAuthHub() {
                     required
                     placeholder="John Doe"
                     value={regForm.full_name}
-                    onChange={(e) => setRegForm({ ...regForm, full_name: e.target.value })}
+                    onChange={(e) => setRegForm({ ...regForm, full_name: sanitizeLettersOnly(e.target.value) })}
                     className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
                   />
                 </div>
@@ -738,7 +788,7 @@ export default function UnifiedAuthHub() {
                     required
                     placeholder="Father Name"
                     value={regForm.father_name}
-                    onChange={(e) => setRegForm({ ...regForm, father_name: e.target.value })}
+                    onChange={(e) => setRegForm({ ...regForm, father_name: sanitizeLettersOnly(e.target.value) })}
                     className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
                   />
                 </div>
@@ -748,12 +798,19 @@ export default function UnifiedAuthHub() {
                 <div>
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">Mobile Number</label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
                     required
-                    placeholder="0300-1234567"
+                    maxLength={PK_MOBILE_MAX_LENGTH}
+                    placeholder="+92 300-1234567"
                     value={regForm.mobile_number}
-                    onChange={(e) => setRegForm({ ...regForm, mobile_number: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    onFocus={() => {
+                      if (!regForm.mobile_number) {
+                        setRegForm((prev) => ({ ...prev, mobile_number: PK_MOBILE_PREFIX }));
+                      }
+                    }}
+                    onChange={(e) => setRegForm({ ...regForm, mobile_number: formatPkMobile(e.target.value) })}
+                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs font-mono text-[#2C2C2C]"
                   />
                 </div>
                 <div>
@@ -774,11 +831,13 @@ export default function UnifiedAuthHub() {
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">CNIC Number</label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     required
+                    maxLength={CNIC_MAX_LENGTH}
                     placeholder="61101-1234567-1"
                     value={regForm.cnic}
-                    onChange={(e) => setRegForm({ ...regForm, cnic: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    onChange={(e) => setRegForm({ ...regForm, cnic: formatCNIC(e.target.value) })}
+                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs font-mono text-[#2C2C2C]"
                   />
                 </div>
                 <div>
@@ -786,10 +845,16 @@ export default function UnifiedAuthHub() {
                   <input
                     type="text"
                     required
+                    maxLength={getMaskMaxLength(activeRegPattern)}
                     placeholder={activeRegExample || (isMaskPattern(activeRegPattern) ? activeRegPattern : 'Enter Registration No')}
                     value={regForm.registration_number}
-                    onChange={(e) => setRegForm({ ...regForm, registration_number: e.target.value })}
-                    className={`w-full px-3 py-2 bg-[#FBFAF6] border rounded-xl text-xs text-[#2C2C2C] ${
+                    onChange={(e) =>
+                      setRegForm((prev) => ({
+                        ...prev,
+                        registration_number: formatByRegistrationPattern(e.target.value, activeRegPattern, prev.registration_number),
+                      }))
+                    }
+                    className={`w-full px-3 py-2 bg-[#FBFAF6] border rounded-xl text-xs font-mono text-[#2C2C2C] ${
                       regFormatCheck === false
                         ? 'border-red-500'
                         : regFormatCheck === true
@@ -878,19 +943,23 @@ export default function UnifiedAuthHub() {
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">Batch</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={9}
                     placeholder="2022-2026"
                     value={regForm.batch}
-                    onChange={(e) => setRegForm({ ...regForm, batch: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    onChange={(e) => setRegForm({ ...regForm, batch: formatBatch(e.target.value) })}
+                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs font-mono text-[#2C2C2C]"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">Semester</label>
                   <input
                     type="text"
-                    placeholder="6th"
+                    inputMode="numeric"
+                    maxLength={2}
+                    placeholder="e.g. 6"
                     value={regForm.semester}
-                    onChange={(e) => setRegForm({ ...regForm, semester: e.target.value })}
+                    onChange={(e) => setRegForm({ ...regForm, semester: formatSemester(e.target.value) })}
                     className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
                   />
                 </div>
@@ -964,7 +1033,7 @@ export default function UnifiedAuthHub() {
                     required
                     placeholder="Jane Candidate"
                     value={regForm.full_name}
-                    onChange={(e) => setRegForm({ ...regForm, full_name: e.target.value })}
+                    onChange={(e) => setRegForm({ ...regForm, full_name: sanitizeLettersOnly(e.target.value) })}
                     className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
                   />
                 </div>
@@ -975,7 +1044,7 @@ export default function UnifiedAuthHub() {
                     required
                     placeholder="Father Name"
                     value={regForm.father_name}
-                    onChange={(e) => setRegForm({ ...regForm, father_name: e.target.value })}
+                    onChange={(e) => setRegForm({ ...regForm, father_name: sanitizeLettersOnly(e.target.value) })}
                     className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
                   />
                 </div>
@@ -985,12 +1054,19 @@ export default function UnifiedAuthHub() {
                 <div>
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">Mobile Number</label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
                     required
-                    placeholder="0300-9876543"
+                    maxLength={PK_MOBILE_MAX_LENGTH}
+                    placeholder="+92 300-9876543"
                     value={regForm.mobile_number}
-                    onChange={(e) => setRegForm({ ...regForm, mobile_number: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    onFocus={() => {
+                      if (!regForm.mobile_number) {
+                        setRegForm((prev) => ({ ...prev, mobile_number: PK_MOBILE_PREFIX }));
+                      }
+                    }}
+                    onChange={(e) => setRegForm({ ...regForm, mobile_number: formatPkMobile(e.target.value) })}
+                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs font-mono text-[#2C2C2C]"
                   />
                 </div>
                 <div>
@@ -1011,11 +1087,13 @@ export default function UnifiedAuthHub() {
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">CNIC Number</label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     required
+                    maxLength={CNIC_MAX_LENGTH}
                     placeholder="61101-9999999-1"
                     value={regForm.cnic}
-                    onChange={(e) => setRegForm({ ...regForm, cnic: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    onChange={(e) => setRegForm({ ...regForm, cnic: formatCNIC(e.target.value) })}
+                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs font-mono text-[#2C2C2C]"
                   />
                 </div>
                 <div>
@@ -1023,10 +1101,16 @@ export default function UnifiedAuthHub() {
                   <input
                     type="text"
                     required
+                    maxLength={getMaskMaxLength(activeRegPattern)}
                     placeholder={activeRegExample || (isMaskPattern(activeRegPattern) ? activeRegPattern : 'Enter Registration No')}
                     value={regForm.registration_number}
-                    onChange={(e) => setRegForm({ ...regForm, registration_number: e.target.value })}
-                    className={`w-full px-3 py-2 bg-[#FBFAF6] border rounded-xl text-xs text-[#2C2C2C] ${
+                    onChange={(e) =>
+                      setRegForm((prev) => ({
+                        ...prev,
+                        registration_number: formatByRegistrationPattern(e.target.value, activeRegPattern, prev.registration_number),
+                      }))
+                    }
+                    className={`w-full px-3 py-2 bg-[#FBFAF6] border rounded-xl text-xs font-mono text-[#2C2C2C] ${
                       regFormatCheck === false
                         ? 'border-red-500'
                         : regFormatCheck === true
@@ -1060,9 +1144,10 @@ export default function UnifiedAuthHub() {
                     type="text"
                     inputMode="decimal"
                     required
+                    maxLength={4}
                     placeholder="e.g. 3.65"
                     value={regForm.cgpa}
-                    onChange={(e) => setRegForm({ ...regForm, cgpa: e.target.value })}
+                    onChange={(e) => setRegForm({ ...regForm, cgpa: formatCgpa(e.target.value) })}
                     className="w-full px-3 py-2 bg-[#A5D6A7]/20 border border-[#2E7D32] rounded-xl text-xs font-bold text-[#1B5E20]"
                   />
                 </div>
@@ -1129,19 +1214,23 @@ export default function UnifiedAuthHub() {
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">Batch</label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={9}
                     placeholder="2022-2026"
                     value={regForm.batch}
-                    onChange={(e) => setRegForm({ ...regForm, batch: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    onChange={(e) => setRegForm({ ...regForm, batch: formatBatch(e.target.value) })}
+                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs font-mono text-[#2C2C2C]"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#2C2C2C] mb-1">Semester</label>
                   <input
                     type="text"
-                    placeholder="6th"
+                    inputMode="numeric"
+                    maxLength={2}
+                    placeholder="e.g. 6"
                     value={regForm.semester}
-                    onChange={(e) => setRegForm({ ...regForm, semester: e.target.value })}
+                    onChange={(e) => setRegForm({ ...regForm, semester: formatSemester(e.target.value) })}
                     className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
                   />
                 </div>

@@ -5,6 +5,7 @@ const {
   formatPatternErrorMessage,
 } = require('../utils/validateRegistrationNumber');
 const { parseFaceDescriptor } = require('../utils/faceRecognition');
+const { isValidAlphaName, isValidCNIC, isValidPkMobile } = require('../utils/inputValidators');
 
 const getActiveRegistrationPattern = async (universityId) => {
   try {
@@ -300,6 +301,20 @@ const registerStudent = async (req, res) => {
     const trimmedReg = registration_number.trim();
     const trimmedEmail = normalizeEmail(email);
     const role = (user_role && ['voter', 'candidate'].includes(user_role)) ? user_role : 'voter';
+
+    // Strict input type & format validation
+    if (full_name && !isValidAlphaName(full_name)) {
+      return res.status(400).json({ message: 'Full Name must contain alphabets (letters) only.' });
+    }
+    if (father_name && !isValidAlphaName(father_name)) {
+      return res.status(400).json({ message: 'Father Name must contain alphabets (letters) only.' });
+    }
+    if (!isValidCNIC(trimmedCnic)) {
+      return res.status(400).json({ message: 'CNIC must be 13 digits in format XXXXX-XXXXXXX-X.' });
+    }
+    if (mobile_number && mobile_number.trim() && !isValidPkMobile(mobile_number)) {
+      return res.status(400).json({ message: 'Mobile number must be in format +92 3XX-XXXXXXX.' });
+    }
 
     // Enforce configured university/global Registration Number format pattern strictly
     const activePattern = await getActiveRegistrationPattern(university_id);
