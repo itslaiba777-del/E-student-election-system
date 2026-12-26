@@ -1778,10 +1778,14 @@ export default function AdminDashboardPage() {
                     <input
                       type="number"
                       step="0.1"
-                      min="2.0"
+                      min="0.0"
                       max="4.0"
                       value={electionForm.min_cgpa_criteria}
-                      onChange={(e) => setElectionForm({ ...electionForm, min_cgpa_criteria: parseFloat(e.target.value) })}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const parsed = parseFloat(raw);
+                        setElectionForm({ ...electionForm, min_cgpa_criteria: raw === '' ? '' : Number.isFinite(parsed) ? parsed : 0 });
+                      }}
                       className="w-full px-3 py-2 text-xs border border-[#c0c9bb] rounded-xl focus:ring-2 focus:ring-[#00450d] outline-none font-black text-[#005312] bg-white"
                     />
                   </div>

@@ -1,15 +1,6 @@
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
-
-const isValidRegexPattern = (pattern) => {
-  if (typeof pattern !== 'string' || !pattern.trim() || pattern.length > 200) return false;
-  try {
-    new RegExp(pattern.trim());
-    return true;
-  } catch {
-    return false;
-  }
-};
+const { isValidRegistrationPattern } = require('../utils/validateRegistrationNumber');
 
 const parsePositiveInt = (val) => {
   const num = parseInt(val, 10);
@@ -296,8 +287,10 @@ const updateSystemSettings = async (req, res) => {
       emergency_phone,
     } = req.body || {};
 
-    if (registration_number_pattern && !isValidRegexPattern(registration_number_pattern)) {
-      return res.status(400).json({ message: 'Invalid registration number regular expression pattern.' });
+    if (registration_number_pattern && registration_number_pattern.trim() && !isValidRegistrationPattern(registration_number_pattern)) {
+      return res.status(400).json({
+        message: 'Invalid registration number pattern. Use A for alphabet and 0 for digit (e.g. AA00-AAA-000), or a regex starting with ^.',
+      });
     }
 
     let logo_url = null;
@@ -345,16 +338,29 @@ const updateSystemSettings = async (req, res) => {
       );
     }
 
+    const cleanRegPattern = registration_number_pattern && registration_number_pattern.trim() ? registration_number_pattern.trim() : null;
     if (university_name && university_name.trim()) {
       try {
         await db.query(
-          `INSERT INTO universities (id, university_name, logo_url)
-           VALUES (1, $1, $2)
-           ON CONFLICT (id) DO UPDATE SET university_name = $1, logo_url = COALESCE($2, universities.logo_url)`,
-          [university_name.trim(), logo_url]
+          `INSERT INTO universities (id, university_name, logo_url, registration_number_pattern)
+           VALUES (1, $1, $2, COALESCE($3, 'AA00-AAA-000'))
+           ON CONFLICT (id) DO UPDATE SET
+             university_name = $1,
+             logo_url = COALESCE($2, universities.logo_url),
+             registration_number_pattern = COALESCE($3, universities.registration_number_pattern)`,
+          [university_name.trim(), logo_url, cleanRegPattern]
         );
       } catch (syncErr) {
         console.warn('University branding sync warning:', syncErr.message);
+      }
+    } else if (cleanRegPattern) {
+      try {
+        await db.query(
+          `UPDATE universities SET registration_number_pattern = $1, updated_at = NOW() WHERE id = 1`,
+          [cleanRegPattern]
+        );
+      } catch (syncErr) {
+        console.warn('University pattern sync warning:', syncErr.message);
       }
     }
 

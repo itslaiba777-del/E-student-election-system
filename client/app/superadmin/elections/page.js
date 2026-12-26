@@ -121,9 +121,7 @@ export default function SuperAdminElectionsPage() {
   const fetchElections = async () => {
     try {
       const res = await electionAPI.getAll();
-      if (res.data.elections && res.data.elections.length > 0) {
-        setElections(res.data.elections);
-      }
+      setElections(Array.isArray(res.data?.elections) ? res.data.elections : []);
     } catch (err) {
       console.warn('Elections fetch fallback:', err);
     }
@@ -160,8 +158,8 @@ export default function SuperAdminElectionsPage() {
       title: el.title || '',
       position_title: el.position_title || 'President',
       total_seats: el.total_seats || 20,
-      min_cgpa_criteria: el.min_cgpa_criteria || 3.0,
-      min_semester: el.min_semester || 3,
+      min_cgpa_criteria: el.min_cgpa_criteria != null && el.min_cgpa_criteria !== '' ? el.min_cgpa_criteria : 3.0,
+      min_semester: el.min_semester != null && el.min_semester !== '' ? el.min_semester : 3,
       terms_and_conditions: el.terms_and_conditions || 'Candidates must be active enrolled students with clean academic standing and no disciplinary violations.',
       university_id: el.university_id || 1,
       scope: el.scope || 'University-wide',

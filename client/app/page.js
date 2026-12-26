@@ -29,10 +29,16 @@ import {
 import { authAPI, studentAPI, universityAPI, academicAPI, electionAPI } from '../lib/api';
 import FaceCapture from '../components/FaceCapture';
 import { useBranding } from '../context/BrandingContext';
+import {
+  isMaskPattern,
+  generateExampleFromPattern,
+  validateRegistrationNumber,
+  getPatternHelperText,
+} from '../lib/regPattern';
 
 export default function UnifiedAuthHub() {
   const router = useRouter();
-  const { universityName, logoUrl, systemTitle } = useBranding();
+  const { universityName, logoUrl, systemTitle, registrationPattern } = useBranding();
 
   // Mode state: 'login' | 'select-role' | 'register-voter' | 'register-candidate'
   const [viewMode, setViewMode] = useState('login');
@@ -115,20 +121,18 @@ export default function UnifiedAuthHub() {
     return p ? (p.program_name || p.department_name) : 'BS Computer Science';
   };
 
-  // Active Election & Registration Windows State
-  const [activeElection, setActiveElection] = useState({
-    id: 1,
-    title: 'University Executive Union Election 2026',
-    min_semester: 3,
-    min_cgpa_criteria: 3.0,
-    candidate_apply_start: '2026-08-01T00:00',
-    candidate_apply_end: '2026-09-01T23:59',
-    voter_register_start: '2026-08-01T00:00',
-    voter_register_end: '2026-09-03T23:59',
-    status: 'active',
-  });
+  // Active Election & Registration Windows State (loaded dynamically from DB)
+  const [activeElection, setActiveElection] = useState(null);
+  const [electionLoaded, setElectionLoaded] = useState(false);
 
-  const minCgpaLimit = activeElection.min_cgpa_criteria || 3.0;
+  const parseCriteriaNum = (val) => {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const minCgpaLimit = activeElection ? parseCriteriaNum(activeElection.min_cgpa_criteria) : null;
+  const minSemLimit = activeElection ? parseCriteriaNum(activeElection.min_semester) : null;
 
   // UI Feedback States
   const [loading, setLoading] = useState(false);
@@ -175,10 +179,22 @@ export default function UnifiedAuthHub() {
     try {
       const res = await electionAPI.getAll();
       const elections = res.data?.elections || res.data || [];
-      if (elections && elections.length > 0) {
-        setActiveElection(elections[0]);
+      if (Array.isArray(elections) && elections.length > 0) {
+        const getStatus = (el) => String(el?.calculated_status || el?.status || '').toLowerCase();
+        const picked =
+          elections.find((el) => getStatus(el) === 'active' || getStatus(el) === 'ongoing') ||
+          elections.find((el) => getStatus(el) === 'upcoming') ||
+          elections.find((el) => getStatus(el) !== 'archived') ||
+          elections[0];
+        setActiveElection(picked);
+      } else {
+        setActiveElection(null);
       }
-    } catch (e) {}
+    } catch (e) {
+      setActiveElection(null);
+    } finally {
+      setElectionLoaded(true);
+    }
   };
 
   const formatDepartmentName = (name) => {
@@ -276,6 +292,18 @@ export default function UnifiedAuthHub() {
     }
   };
 
+  // Helper: Active Registration Number pattern for selected university (falls back to global Settings)
+  const selectedUniObj = universities.find((u) => String(u.id) === String(regForm.university_id));
+  const activeRegPattern =
+    (selectedUniObj?.registration_number_pattern && selectedUniObj.registration_number_pattern.trim()) ||
+    (registrationPattern && registrationPattern.trim()) ||
+    '';
+  const activeRegExample = activeRegPattern ? generateExampleFromPattern(activeRegPattern) : '';
+  const regFormatCheck =
+    regForm.registration_number.trim() && activeRegPattern
+      ? validateRegistrationNumber(regForm.registration_number, activeRegPattern)
+      : null;
+
   // 2. Voter Form Submit -> Trigger OTP
   const handleVoterFormSubmit = async (e) => {
     e.preventDefault();
@@ -283,6 +311,15 @@ export default function UnifiedAuthHub() {
 
     if (!regForm.email || !regForm.password || !regForm.cnic || !regForm.registration_number) {
       setError('Please fill in all required fields (CNIC, Reg No, Email, Password).');
+      return;
+    }
+
+    if (activeRegPattern && !validateRegistrationNumber(regForm.registration_number, activeRegPattern)) {
+      setError(
+        activeRegExample
+          ? `Invalid Registration Number. Required format: ${activeRegPattern} (A = letter, 0 = number, e.g. ${activeRegExample}).`
+          : `Invalid Registration Number. It must match format: ${activeRegPattern}.`
+      );
       return;
     }
 
@@ -305,12 +342,23 @@ export default function UnifiedAuthHub() {
       return;
     }
 
-    const cgpaVal = parseFloat(regForm.cgpa || '0');
-    const semVal = parseInt(regForm.semester || '0');
-    const reqCgpa = activeElection.min_cgpa_criteria || 3.0;
-    const reqSem = activeElection.min_semester || 3;
+    if (activeRegPattern && !validateRegistrationNumber(regForm.registration_number, activeRegPattern)) {
+      setError(
+        activeRegExample
+          ? `Invalid Registration Number. Required format: ${activeRegPattern} (A = letter, 0 = number, e.g. ${activeRegExample}).`
+          : `Invalid Registration Number. It must match format: ${activeRegPattern}.`
+      );
+      return;
+    }
 
-    if (isNaN(cgpaVal) || cgpaVal < reqCgpa || isNaN(semVal) || semVal < reqSem) {
+    const cgpaVal = parseFloat(regForm.cgpa);
+    const semVal = parseInt(regForm.semester, 10);
+    const cgpaInvalid =
+      minCgpaLimit !== null && (!Number.isFinite(cgpaVal) || cgpaVal < 0 || cgpaVal > 4 || cgpaVal < minCgpaLimit);
+    const semInvalid =
+      minSemLimit !== null && minSemLimit > 0 && (!Number.isFinite(semVal) || semVal < minSemLimit);
+
+    if (cgpaInvalid || semInvalid) {
       // Candidate does not meet criteria -> Show Popup with "Proceed as Voter" option
       setShowLowCgpaModal(true);
       return;
@@ -635,7 +683,13 @@ export default function UnifiedAuthHub() {
                   <Award className="w-6 h-6" />
                 </div>
                 <h3 className="font-bold text-[#2C2C2C] text-sm">Register as Candidate</h3>
-                <p className="text-[11px] text-[#6B6B60] mt-1">Contest in elections (Requires CGPA ≥ {activeElection.min_cgpa_criteria || 3.0})</p>
+                <p className="text-[11px] text-[#6B6B60] mt-1">
+                  {activeElection && minCgpaLimit !== null
+                    ? `Contest in elections (Requires CGPA ≥ ${minCgpaLimit})`
+                    : electionLoaded
+                    ? 'Contest in elections (No active election scheduled)'
+                    : 'Contest in university elections'}
+                </p>
               </button>
             </div>
 
@@ -732,11 +786,34 @@ export default function UnifiedAuthHub() {
                   <input
                     type="text"
                     required
-                    placeholder="CS-2022-001"
+                    placeholder={activeRegExample || (isMaskPattern(activeRegPattern) ? activeRegPattern : 'Enter Registration No')}
                     value={regForm.registration_number}
                     onChange={(e) => setRegForm({ ...regForm, registration_number: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    className={`w-full px-3 py-2 bg-[#FBFAF6] border rounded-xl text-xs text-[#2C2C2C] ${
+                      regFormatCheck === false
+                        ? 'border-red-500'
+                        : regFormatCheck === true
+                        ? 'border-emerald-600'
+                        : 'border-[#E4E1D5]'
+                    }`}
                   />
+                  {activeRegPattern && (
+                    <p
+                      className={`text-[10px] mt-1 font-medium ${
+                        regFormatCheck === false
+                          ? 'text-red-600'
+                          : regFormatCheck === true
+                          ? 'text-emerald-700'
+                          : 'text-[#717a6d]'
+                      }`}
+                    >
+                      {regFormatCheck === true
+                        ? '✓ Format matches'
+                        : regFormatCheck === false
+                        ? `✗ Required: ${getPatternHelperText(activeRegPattern)}`
+                        : getPatternHelperText(activeRegPattern)}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -946,15 +1023,38 @@ export default function UnifiedAuthHub() {
                   <input
                     type="text"
                     required
-                    placeholder="CS-2022-099"
+                    placeholder={activeRegExample || (isMaskPattern(activeRegPattern) ? activeRegPattern : 'Enter Registration No')}
                     value={regForm.registration_number}
                     onChange={(e) => setRegForm({ ...regForm, registration_number: e.target.value })}
-                    className="w-full px-3 py-2 bg-[#FBFAF6] border border-[#E4E1D5] rounded-xl text-xs text-[#2C2C2C]"
+                    className={`w-full px-3 py-2 bg-[#FBFAF6] border rounded-xl text-xs text-[#2C2C2C] ${
+                      regFormatCheck === false
+                        ? 'border-red-500'
+                        : regFormatCheck === true
+                        ? 'border-emerald-600'
+                        : 'border-[#E4E1D5]'
+                    }`}
                   />
+                  {activeRegPattern && (
+                    <p
+                      className={`text-[10px] mt-1 font-medium ${
+                        regFormatCheck === false
+                          ? 'text-red-600'
+                          : regFormatCheck === true
+                          ? 'text-emerald-700'
+                          : 'text-[#717a6d]'
+                      }`}
+                    >
+                      {regFormatCheck === true
+                        ? '✓ Format matches'
+                        : regFormatCheck === false
+                        ? `✗ Required: ${getPatternHelperText(activeRegPattern)}`
+                        : getPatternHelperText(activeRegPattern)}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#1B5E20] mb-1 font-bold">
-                    Current CGPA (Min {activeElection.min_cgpa_criteria || 3.0})
+                    Current CGPA{minCgpaLimit !== null ? ` (Min ${minCgpaLimit})` : ''}
                   </label>
                   <input
                     type="text"
@@ -1102,7 +1202,10 @@ export default function UnifiedAuthHub() {
             </div>
             <h3 className="text-lg font-bold text-[#2C2C2C]">Candidate Eligibility Notice</h3>
             <p className="text-xs text-[#6B6B60] mt-2 leading-relaxed">
-              Aap election candidate ke liye eligible nahi hain kyun ke aapka criteria (Semester: <strong>{regForm.semester || 'N/A'}</strong>, CGPA: <strong>{regForm.cgpa || '0'}</strong>) required minimum limit (<strong>Semester {activeElection.min_semester || 3}</strong> & <strong>{activeElection.min_cgpa_criteria || 3.0} CGPA</strong>) ko meet nahi kar raha.
+              Aap election candidate ke liye eligible nahi hain kyun ke aapka criteria (Semester: <strong>{regForm.semester || 'N/A'}</strong>, CGPA: <strong>{regForm.cgpa || '0'}</strong>) required minimum limit (
+              {minSemLimit !== null && minSemLimit > 0 ? <><strong>Semester {minSemLimit}</strong> &amp; </> : null}
+              <strong>{minCgpaLimit !== null ? `${minCgpaLimit} CGPA` : '0 CGPA'}</strong>
+              ) ko meet nahi kar raha.
             </p>
             
             <div className="mt-6 pt-4 border-t border-[#E4E1D5] space-y-2">
@@ -1142,11 +1245,13 @@ export default function UnifiedAuthHub() {
 
             <div className="space-y-3 bg-[#f4f4f0] p-4 rounded-xl text-xs text-[#1b1c1a] border border-[#c0c9bb]">
               <div className="p-2.5 bg-white rounded-lg border border-[#c0c9bb] space-y-1">
-                <span className="font-extrabold text-[#00450d] text-[11px] block">{activeElection.title}</span>
+                <span className="font-extrabold text-[#00450d] text-[11px] block">
+                  {activeElection?.title || 'No Active Election Scheduled'}
+                </span>
                 <div className="flex items-center space-x-2 text-[10px] font-bold text-[#717a6d]">
-                  <span>🏆 Seat: {activeElection.position_title || 'President'}</span>
+                  <span>🏆 Seat: {activeElection?.position_title || '—'}</span>
                   <span>•</span>
-                  <span>🪑 Total Seats: {activeElection.total_seats || 20}</span>
+                  <span>🪑 Total Seats: {activeElection?.total_seats ?? '—'}</span>
                 </div>
               </div>
 
@@ -1154,14 +1259,14 @@ export default function UnifiedAuthHub() {
                 <div className="bg-white p-2.5 rounded-lg border border-[#c0c9bb]">
                   <span className="font-bold text-[#00450d] text-[10px] uppercase block">Min Required Semester</span>
                   <span className="font-extrabold text-[#005312] text-xs bg-[#a0f399] px-2 py-0.5 rounded-md inline-block mt-0.5">
-                    Semester {activeElection.min_semester || 3} & Above
+                    {minSemLimit !== null && minSemLimit > 0 ? `Semester ${minSemLimit} & Above` : 'No Minimum'}
                   </span>
                 </div>
 
                 <div className="bg-white p-2.5 rounded-lg border border-[#c0c9bb]">
                   <span className="font-bold text-[#00450d] text-[10px] uppercase block">Min Required CGPA</span>
                   <span className="font-extrabold text-[#005312] text-xs bg-[#a0f399] px-2 py-0.5 rounded-md inline-block mt-0.5">
-                    {activeElection.min_cgpa_criteria || 3.0} CGPA
+                    {minCgpaLimit !== null ? `${minCgpaLimit} CGPA` : 'Not Set'}
                   </span>
                 </div>
               </div>
@@ -1170,7 +1275,7 @@ export default function UnifiedAuthHub() {
               <div className="p-3 bg-white border border-[#c0c9bb] rounded-xl space-y-1">
                 <span className="font-extrabold text-[#00450d] text-[10px] uppercase block">📜 Election Rules & Code of Conduct set by Admin:</span>
                 <p className="text-xs text-[#41493e] leading-relaxed whitespace-pre-line font-medium">
-                  {activeElection.terms_and_conditions || 'Candidates must be active enrolled students with clean academic standing and no disciplinary violations.'}
+                  {activeElection?.terms_and_conditions || 'Candidates must be active enrolled students with clean academic standing and no disciplinary violations.'}
                 </p>
               </div>
             </div>

@@ -265,6 +265,26 @@ const updateStudentDetails = async (req, res) => {
       return res.status(403).json({ message: 'Forbidden. Voter is outside your administrative scope.' });
     }
 
+    if (registration_number && registration_number.trim()) {
+      const { validateRegistrationNumber, formatPatternErrorMessage } = require('../utils/validateRegistrationNumber');
+      let pattern = null;
+      try {
+        const uniRes = await db.query('SELECT registration_number_pattern FROM universities WHERE id = $1', [checkRes.rows[0].university_id]);
+        pattern = uniRes.rows?.[0]?.registration_number_pattern || null;
+      } catch {}
+      if (!pattern) {
+        try {
+          const sysRes = await db.query('SELECT registration_number_pattern FROM system_settings ORDER BY id ASC LIMIT 1');
+          pattern = sysRes.rows?.[0]?.registration_number_pattern || null;
+        } catch {}
+      }
+      if (pattern && !validateRegistrationNumber(registration_number.trim(), pattern)) {
+        return res.status(400).json({
+          message: formatPatternErrorMessage(registration_number.trim(), pattern),
+        });
+      }
+    }
+
     const query = `
       UPDATE voters
       SET full_name = COALESCE($1, full_name),

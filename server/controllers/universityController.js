@@ -1,18 +1,9 @@
 const db = require('../config/db');
+const { isValidRegistrationPattern, DEFAULT_REG_PATTERN } = require('../utils/validateRegistrationNumber');
 
 const parsePositiveInt = (val) => {
   const num = parseInt(val, 10);
   return Number.isInteger(num) && num > 0 ? num : null;
-};
-
-const isValidRegex = (pattern) => {
-  if (typeof pattern !== 'string' || !pattern.trim() || pattern.length > 200) return false;
-  try {
-    new RegExp(pattern.trim());
-    return true;
-  } catch {
-    return false;
-  }
 };
 
 const getUniversities = async (req, res) => {
@@ -43,14 +34,16 @@ const getUniversityById = async (req, res) => {
 const createUniversity = async (req, res) => {
   try {
     const uniName = (req.body?.university_name || req.body?.name || '').trim();
-    const regPattern = (req.body?.registration_number_pattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$').trim();
+    const regPattern = (req.body?.registration_number_pattern || DEFAULT_REG_PATTERN).trim();
     let logo_url = req.file ? `/uploads/${req.file.filename}` : null;
 
     if (!uniName) {
       return res.status(400).json({ message: 'University name is required.' });
     }
-    if (!isValidRegex(regPattern)) {
-      return res.status(400).json({ message: 'Invalid registration number regex pattern.' });
+    if (!isValidRegistrationPattern(regPattern)) {
+      return res.status(400).json({
+        message: 'Invalid registration number pattern. Use A for alphabet and 0 for digit (e.g. AA00-AAA-000), or a regex starting with ^.',
+      });
     }
 
     const result = await db.query(
@@ -86,8 +79,10 @@ const updateUniversity = async (req, res) => {
     const regPattern = req.body?.registration_number_pattern ? req.body.registration_number_pattern.trim() : null;
     const logo_url = req.file ? `/uploads/${req.file.filename}` : null;
 
-    if (regPattern && !isValidRegex(regPattern)) {
-      return res.status(400).json({ message: 'Invalid registration number regex pattern.' });
+    if (regPattern && !isValidRegistrationPattern(regPattern)) {
+      return res.status(400).json({
+        message: 'Invalid registration number pattern. Use A for alphabet and 0 for digit (e.g. AA00-AAA-000), or a regex starting with ^.',
+      });
     }
 
     const result = await db.query(

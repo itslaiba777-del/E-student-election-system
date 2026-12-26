@@ -3,6 +3,12 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { universityAPI } from '../../../lib/api';
+import {
+  DEFAULT_REG_PATTERN,
+  isMaskPattern,
+  isValidRegistrationPattern,
+  generateExampleFromPattern,
+} from '../../../lib/regPattern';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import {
   LayoutDashboard,
@@ -38,7 +44,7 @@ export default function SuperAdminUniversitiesPage() {
       id: 1,
       name: 'COMSATS University Islamabad',
       code: 'CUI-ISB-001',
-      registration_number_pattern: '2024-CS-101',
+      registration_number_pattern: 'AA00-AAA-000',
       faculty_count: 8,
       student_count: 35000,
       date_added: 'Oct 12, 2024',
@@ -48,7 +54,7 @@ export default function SuperAdminUniversitiesPage() {
       id: 2,
       name: 'National University of Sciences & Technology',
       code: 'NUST-ISB-024',
-      registration_number_pattern: 'NUST-2024-BSE-01',
+      registration_number_pattern: '0000-AA-000',
       faculty_count: 12,
       student_count: 28000,
       date_added: 'Nov 05, 2024',
@@ -58,7 +64,7 @@ export default function SuperAdminUniversitiesPage() {
       id: 3,
       name: 'Lahore University of Management Sciences',
       code: 'LUMS-LHR-772',
-      registration_number_pattern: 'LUMS-24-1002',
+      registration_number_pattern: 'AAAA-00-0000',
       faculty_count: 5,
       student_count: 9500,
       date_added: 'Jan 15, 2025',
@@ -68,7 +74,7 @@ export default function SuperAdminUniversitiesPage() {
       id: 4,
       name: 'University of Engineering and Technology',
       code: 'UET-LHR-112',
-      registration_number_pattern: '2024-UET-EE-04',
+      registration_number_pattern: '0000-AAA-AA-00',
       faculty_count: 10,
       student_count: 22000,
       date_added: 'Feb 22, 2025',
@@ -115,7 +121,7 @@ export default function SuperAdminUniversitiesPage() {
     setEditingUniversity(null);
     setFormData({
       name: '',
-      registration_number_pattern: '2024-CS-101',
+      registration_number_pattern: DEFAULT_REG_PATTERN,
       logo_url: '',
     });
     setIsModalOpen(true);
@@ -126,7 +132,7 @@ export default function SuperAdminUniversitiesPage() {
     setEditingUniversity(uni);
     setFormData({
       name: uni.university_name || uni.name || '',
-      registration_number_pattern: uni.registration_number_pattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
+      registration_number_pattern: uni.registration_number_pattern || DEFAULT_REG_PATTERN,
       logo_url: uni.logo_url || '',
     });
     setIsModalOpen(true);
@@ -140,6 +146,10 @@ export default function SuperAdminUniversitiesPage() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    if (!isValidRegistrationPattern(formData.registration_number_pattern)) {
+      alert('Invalid pattern! Sirf A (alphabet), 0 (number), aur separators (- / _ . space) use karein — jaise AA00-AAA-000.');
+      return;
+    }
     setProcessing(true);
 
     const payload = {
@@ -516,11 +526,15 @@ export default function SuperAdminUniversitiesPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, registration_number_pattern: e.target.value })
                   }
-                  placeholder="e.g. 2024-CS-101 or FA21-BSE-001"
-                  className="w-full px-3 py-2 text-xs border border-[#c0c9bb] rounded-xl focus:ring-2 focus:ring-[#00450d] outline-none"
+                  placeholder="AA00-AAA-000 (A = letter, 0 = number)"
+                  className="w-full px-3 py-2 text-xs font-mono border border-[#c0c9bb] rounded-xl focus:ring-2 focus:ring-[#00450d] outline-none"
                 />
-                <p className="text-[11px] text-[#717a6d] italic">
-                  This pattern is enforced during student registration verification.
+                <p className="text-[11px] text-[#717a6d]">
+                  Use <strong>A</strong> = Alphabet, <strong>0</strong> = Number (e.g. <code>AA00-AAA-000</code> →{' '}
+                  {isMaskPattern(formData.registration_number_pattern)
+                    ? <strong>{generateExampleFromPattern(formData.registration_number_pattern)}</strong>
+                    : 'AB12-CDE-345'}
+                  ). Strictly enforced during registration.
                 </p>
               </div>
 

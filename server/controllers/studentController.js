@@ -1,7 +1,31 @@
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
-const validateRegistrationNumber = require('../utils/validateRegistrationNumber');
+const {
+  validateRegistrationNumber,
+  formatPatternErrorMessage,
+} = require('../utils/validateRegistrationNumber');
 const { parseFaceDescriptor } = require('../utils/faceRecognition');
+
+const getActiveRegistrationPattern = async (universityId) => {
+  try {
+    if (universityId) {
+      const uniResult = await db.query(
+        'SELECT registration_number_pattern FROM universities WHERE id = $1',
+        [universityId]
+      );
+      const uniPattern = uniResult.rows?.[0]?.registration_number_pattern;
+      if (uniPattern && uniPattern.trim()) return uniPattern.trim();
+    }
+  } catch {}
+  try {
+    const sysResult = await db.query(
+      'SELECT registration_number_pattern FROM system_settings ORDER BY id ASC LIMIT 1'
+    );
+    const sysPattern = sysResult.rows?.[0]?.registration_number_pattern;
+    if (sysPattern && sysPattern.trim()) return sysPattern.trim();
+  } catch {}
+  return null;
+};
 
 /**
  * Step 1: Verify Student Eligibility against official student_records table and University Pattern
@@ -20,11 +44,10 @@ const verifyEligibility = async (req, res) => {
       return res.status(404).json({ message: 'Selected university does not exist.' });
     }
 
-    const pattern = uniResult.rows[0].registration_number_pattern;
-    const isValidFormat = validateRegistrationNumber(registration_number, pattern);
-    if (!isValidFormat) {
+    const pattern = uniResult.rows[0].registration_number_pattern || await getActiveRegistrationPattern(null);
+    if (pattern && !validateRegistrationNumber(registration_number, pattern)) {
       return res.status(400).json({
-        message: `Registration number '${registration_number}' does not match the university pattern rules (${pattern}).`,
+        message: formatPatternErrorMessage(registration_number, pattern),
       });
     }
 
@@ -278,6 +301,14 @@ const registerStudent = async (req, res) => {
     const trimmedEmail = normalizeEmail(email);
     const role = (user_role && ['voter', 'candidate'].includes(user_role)) ? user_role : 'voter';
 
+    // Enforce configured university/global Registration Number format pattern strictly
+    const activePattern = await getActiveRegistrationPattern(university_id);
+    if (activePattern && !validateRegistrationNumber(trimmedReg, activePattern)) {
+      return res.status(400).json({
+        message: formatPatternErrorMessage(trimmedReg, activePattern),
+      });
+    }
+
     // STRICT: Require server-verified email OTP token before registration
     const providedOtpToken = req.body.otp_verification_token || req.headers['x-otp-token'];
     const otpRec = await getLatestOtpRecord({ purpose: 'register', identifier: trimmedEmail });
@@ -297,39 +328,66 @@ const registerStudent = async (req, res) => {
       });
     }
 
-    // Check dynamic candidate CGPA criteria set by Admin for the election
+    // Check dynamic candidate CGPA & semester criteria set by Admin/SuperAdmin for the election
     if (role === 'candidate') {
-      let minCgpa = 3.0;
+      let minCgpa = null;
+      let minSemester = null;
       try {
-        // 1. Fetch minimum CGPA criteria configured by Admin for the latest / active election
+        // 1. Prefer active, then upcoming, then latest non-archived election
         const elecRes = await db.query(
-          'SELECT min_cgpa_criteria FROM elections WHERE status != $1 ORDER BY created_at DESC LIMIT 1',
+          `SELECT min_cgpa_criteria, min_semester, status FROM elections
+           WHERE status != $1
+           ORDER BY CASE WHEN status = 'active' THEN 0 WHEN status = 'upcoming' THEN 1 ELSE 2 END,
+                    created_at DESC
+           LIMIT 1`,
           ['archived']
         );
-        if (
-          elecRes.rows &&
-          elecRes.rows.length > 0 &&
-          elecRes.rows[0].min_cgpa_criteria !== undefined &&
-          elecRes.rows[0].min_cgpa_criteria !== null
-        ) {
-          minCgpa = parseFloat(elecRes.rows[0].min_cgpa_criteria);
+        if (elecRes.rows && elecRes.rows.length > 0) {
+          const rawCgpa = elecRes.rows[0].min_cgpa_criteria;
+          const rawSem = elecRes.rows[0].min_semester;
+          if (rawCgpa !== undefined && rawCgpa !== null && rawCgpa !== '') {
+            const parsed = parseFloat(rawCgpa);
+            if (Number.isFinite(parsed)) minCgpa = parsed;
+          }
+          if (rawSem !== undefined && rawSem !== null && rawSem !== '') {
+            const parsedSem = parseInt(rawSem, 10);
+            if (Number.isFinite(parsedSem)) minSemester = parsedSem;
+          }
         } else {
-          // 2. Fallback to system_settings
+          // 2. Fallback to system_settings only when no election exists
           const sysSettings = await db.query('SELECT min_candidate_cgpa FROM system_settings LIMIT 1');
-          if (sysSettings.rows && sysSettings.rows.length > 0 && sysSettings.rows[0].min_candidate_cgpa) {
-            minCgpa = parseFloat(sysSettings.rows[0].min_candidate_cgpa);
+          const rawSysCgpa = sysSettings.rows?.[0]?.min_candidate_cgpa;
+          if (rawSysCgpa !== undefined && rawSysCgpa !== null && rawSysCgpa !== '') {
+            const parsed = parseFloat(rawSysCgpa);
+            if (Number.isFinite(parsed)) minCgpa = parsed;
           }
         }
       } catch (err) {
-        console.warn('Could not read election min_cgpa_criteria:', err);
+        console.warn('Could not read election criteria:', err);
       }
 
       const numCgpa = parseFloat(cgpa);
-      if (!Number.isFinite(numCgpa) || numCgpa < 0 || numCgpa > 4 || numCgpa < minCgpa) {
+      if (!Number.isFinite(numCgpa) || numCgpa < 0 || numCgpa > 4) {
         return res.status(400).json({
-          message: `Ineligible for candidate registration. Your CGPA (${cgpa || 'N/A'}) is invalid or below the required threshold (${minCgpa}).`,
+          message: `Invalid CGPA (${cgpa || 'N/A'}). Please enter a value between 0.0 and 4.0.`,
           eligible_as_voter: true,
         });
+      }
+      if (minCgpa !== null && numCgpa < minCgpa) {
+        return res.status(400).json({
+          message: `Ineligible for candidate registration. Your CGPA (${numCgpa}) is below the required threshold (${minCgpa}).`,
+          eligible_as_voter: true,
+        });
+      }
+
+      if (minSemester !== null && minSemester > 0) {
+        const numSem = parseInt(semester, 10);
+        if (!Number.isFinite(numSem) || numSem < minSemester) {
+          return res.status(400).json({
+            message: `Ineligible for candidate registration. Your semester (${semester || 'N/A'}) is below the required minimum (Semester ${minSemester}).`,
+            eligible_as_voter: true,
+          });
+        }
       }
     }
 

@@ -80,16 +80,35 @@ const createElection = async (req, res) => {
       RETURNING *
     `;
 
+    const rawScope = String(scope || 'university-wide').trim().toLowerCase();
+    const normalizedScope = ['university-wide', 'faculty', 'department'].includes(rawScope)
+      ? rawScope
+      : 'university-wide';
+
+    const parsedSeats = total_seats != null && total_seats !== '' ? parseInt(total_seats, 10) : 20;
+    const parsedSem = min_semester != null && min_semester !== '' ? parseInt(min_semester, 10) : 3;
+    const parsedCgpa = min_cgpa_criteria != null && min_cgpa_criteria !== '' ? parseFloat(min_cgpa_criteria) : 3.0;
+
+    if (!Number.isFinite(parsedSeats) || parsedSeats <= 0) {
+      return res.status(400).json({ message: 'Total seats must be a positive number.' });
+    }
+    if (!Number.isFinite(parsedCgpa) || parsedCgpa < 0 || parsedCgpa > 4) {
+      return res.status(400).json({ message: 'Minimum CGPA criteria must be between 0.0 and 4.0.' });
+    }
+    if (!Number.isFinite(parsedSem) || parsedSem < 1 || parsedSem > 12) {
+      return res.status(400).json({ message: 'Minimum semester must be between 1 and 12.' });
+    }
+
     const values = [
       title.trim(),
       position_title ? position_title.trim() : 'President',
-      parseInt(total_seats || 20, 10),
+      parsedSeats,
       university_id || 1,
-      scope || 'university-wide',
+      normalizedScope,
       scope_type || 'all_departments',
       department_id || null,
-      min_semester != null ? parseInt(min_semester, 10) : 3,
-      min_cgpa_criteria != null ? parseFloat(min_cgpa_criteria) : 3.0,
+      parsedSem,
+      parsedCgpa,
       terms_and_conditions || 'Candidates must be active students with clean disciplinary record.',
       candidate_apply_start,
       candidate_apply_end,

@@ -19,6 +19,14 @@ import {
 } from 'lucide-react';
 
 import { API_BASE_URL } from '../../../lib/api';
+import {
+  DEFAULT_REG_PATTERN,
+  isMaskPattern,
+  maskToRegexSource,
+  isValidRegistrationPattern,
+  generateExampleFromPattern,
+  validateRegistrationNumber,
+} from '../../../lib/regPattern';
 
 export default function SuperAdminSettingsPage() {
   const router = useRouter();
@@ -27,10 +35,11 @@ export default function SuperAdminSettingsPage() {
   const [form, setForm] = useState({
     university_name: isConfigured ? universityName : '',
     campus_name: campusName || '',
-    registration_number_pattern: registrationPattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
+    registration_number_pattern: registrationPattern || DEFAULT_REG_PATTERN,
     support_email: '',
     emergency_phone: '',
   });
+  const [sampleRegTest, setSampleRegTest] = useState('');
 
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState(logoUrl);
@@ -43,7 +52,7 @@ export default function SuperAdminSettingsPage() {
       ...prev,
       university_name: isConfigured ? universityName : '',
       campus_name: campusName || '',
-      registration_number_pattern: registrationPattern || '^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$',
+      registration_number_pattern: registrationPattern || DEFAULT_REG_PATTERN,
     }));
     setLogoPreview(logoUrl);
   }, [universityName, campusName, logoUrl, registrationPattern, isConfigured]);
@@ -84,6 +93,15 @@ export default function SuperAdminSettingsPage() {
     e.preventDefault();
     setSubmitting(true);
     setMessage(null);
+
+    if (!isValidRegistrationPattern(form.registration_number_pattern)) {
+      setMessage({
+        type: 'error',
+        text: 'Invalid Registration Number Pattern. Use A for alphabet and 0 for number (e.g. AA00-AAA-000), or a regex starting with ^.',
+      });
+      setSubmitting(false);
+      return;
+    }
 
     try {
       const token = localStorage.getItem('token');
@@ -261,15 +279,62 @@ export default function SuperAdminSettingsPage() {
             </div>
 
             {/* Registration Number Pattern */}
-            <div className="space-y-1.5 md:col-span-2">
-              <label className="text-xs font-bold text-[#1b1c1a]">Registration Number Regex Pattern</label>
+            <div className="space-y-2 md:col-span-2">
+              <label className="text-xs font-bold text-[#1b1c1a]">Registration Number Pattern (Format Rule)</label>
               <input
                 type="text"
                 value={form.registration_number_pattern}
                 onChange={(e) => setForm({ ...form, registration_number_pattern: e.target.value })}
-                placeholder="^[A-Z]{2,4}-[0-9]{4}-[0-9]{3,5}$"
-                className="w-full px-3.5 py-2.5 text-xs border border-[#c0c9bb] rounded-xl focus:ring-2 focus:ring-[#00450d] outline-none bg-white font-mono text-[11px]"
+                placeholder="AA00-AAA-000"
+                className="w-full px-3.5 py-2.5 text-xs border border-[#c0c9bb] rounded-xl focus:ring-2 focus:ring-[#00450d] outline-none bg-white font-mono text-[12px]"
               />
+              <div className="p-3 bg-[#faf9f5] border border-[#c0c9bb] rounded-xl space-y-2 text-[11px]">
+                <p className="text-[#41493e]">
+                  <strong>Easy Format:</strong> <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">A</code> = Alphabet (letter),{' '}
+                  <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">0</code> = Number (digit), aur separators (<code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">-</code>, <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">/</code>, <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">_</code>).
+                  Example: <code className="font-bold text-[#00450d]">AA00-AAA-000</code> ya <code className="font-bold text-[#00450d]">0000-AA-000</code>.
+                </p>
+                {isValidRegistrationPattern(form.registration_number_pattern) ? (
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    {isMaskPattern(form.registration_number_pattern) && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#e8f5e9] text-[#005312] font-bold">
+                        Example: {generateExampleFromPattern(form.registration_number_pattern)}
+                      </span>
+                    )}
+                    <span className="text-[#717a6d] font-mono">
+                      Regex: {isMaskPattern(form.registration_number_pattern)
+                        ? maskToRegexSource(form.registration_number_pattern)
+                        : form.registration_number_pattern}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-[#ba1a1a] font-bold">
+                    Invalid pattern! Sirf A (letter), 0 (number), aur separators (- / _ . space) use karein — ya ^ se start hone wala regex likhein.
+                  </p>
+                )}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={sampleRegTest}
+                    onChange={(e) => setSampleRegTest(e.target.value)}
+                    placeholder="Test a sample Reg No here (e.g. FA22-BCS-056)"
+                    className="flex-1 px-3 py-1.5 text-xs border border-[#c0c9bb] rounded-lg bg-white outline-none focus:ring-1 focus:ring-[#00450d]"
+                  />
+                  {sampleRegTest.trim() && isValidRegistrationPattern(form.registration_number_pattern) && (
+                    <span
+                      className={`px-2.5 py-1 rounded-lg font-bold text-[11px] ${
+                        validateRegistrationNumber(sampleRegTest, form.registration_number_pattern)
+                          ? 'bg-[#a0f399] text-[#005312]'
+                          : 'bg-[#ffdad6] text-[#93000a]'
+                      }`}
+                    >
+                      {validateRegistrationNumber(sampleRegTest, form.registration_number_pattern)
+                        ? '✓ Pattern Match'
+                        : '✗ Reject Hoga'}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
