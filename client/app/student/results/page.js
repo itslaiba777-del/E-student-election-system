@@ -2,7 +2,8 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import StudentSidebar from '../../../components/StudentSidebar';
-import { electionAPI, SERVER_BASE_URL } from '../../../lib/api';
+import SafeImage from '../../../components/SafeImage';
+import { electionAPI } from '../../../lib/api';
 import {
   Trophy,
   BarChart3,
@@ -12,12 +13,6 @@ import {
   ChevronLeft,
   Crown,
 } from 'lucide-react';
-
-const resolveMediaUrl = (url) => {
-  if (!url || typeof url !== 'string') return null;
-  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) return url;
-  return `${SERVER_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
-};
 
 export default function ElectionResultsPage() {
   const router = useRouter();
@@ -200,7 +195,6 @@ export default function ElectionResultsPage() {
               ) : (
                 <div className="space-y-4">
                   {resultsData.results.map((cand, idx) => {
-                    const photoUrl = resolveMediaUrl(cand.photo_url);
                     const displayName = cand.candidate_name || 'Candidate';
                     return (
                       <div
@@ -217,17 +211,16 @@ export default function ElectionResultsPage() {
                               #{idx + 1}
                             </div>
 
-                            {photoUrl ? (
-                              <img
-                                src={photoUrl}
-                                alt={displayName}
-                                className="w-10 h-10 rounded-full object-cover border border-[#c0c9bb]"
-                              />
-                            ) : (
-                              <div className="w-10 h-10 rounded-full bg-[#e9e8e4] text-[#717a6d] flex items-center justify-center font-bold text-xs">
-                                {displayName.charAt(0).toUpperCase()}
-                              </div>
-                            )}
+                            <SafeImage
+                              src={cand.photo_url}
+                              alt={displayName}
+                              className="w-10 h-10 rounded-full object-cover border border-[#c0c9bb]"
+                              fallback={
+                                <div className="w-10 h-10 rounded-full bg-[#e9e8e4] text-[#717a6d] flex items-center justify-center font-bold text-xs">
+                                  {displayName.charAt(0).toUpperCase()}
+                                </div>
+                              }
+                            />
 
                             <div>
                               <div className="flex items-center space-x-2">

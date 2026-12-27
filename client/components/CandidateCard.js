@@ -1,14 +1,6 @@
 'use client';
 import { Check } from 'lucide-react';
-import { SERVER_BASE_URL } from '../lib/api';
-
-const resolveMediaUrl = (url) => {
-  if (!url || typeof url !== 'string') return null;
-  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-    return url;
-  }
-  return `${SERVER_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
-};
+import SafeImage from './SafeImage';
 
 export default function CandidateCard({
   candidate,
@@ -26,8 +18,6 @@ export default function CandidateCard({
     photo_url,
   } = candidate;
 
-  const resolvedPhotoUrl = resolveMediaUrl(photo_url);
-  const resolvedSymbolUrl = resolveMediaUrl(symbol_image_url);
   const displayName = full_name || 'Candidate';
 
   return (
@@ -55,33 +45,31 @@ export default function CandidateCard({
 
           {/* Candidate Avatar */}
           <div className="w-12 h-12 rounded-full overflow-hidden border border-[#c0c9bb] bg-[#e9e8e4] shrink-0">
-            {resolvedPhotoUrl ? (
-              <img
-                src={resolvedPhotoUrl}
-                alt={displayName}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center font-bold text-[#00450d] text-sm">
-                {displayName.charAt(0).toUpperCase()}
-              </div>
-            )}
+            <SafeImage
+              src={photo_url}
+              alt={displayName}
+              className="w-full h-full object-cover"
+              fallback={
+                <div className="w-full h-full flex items-center justify-center font-bold text-[#00450d] text-sm">
+                  {displayName.charAt(0).toUpperCase()}
+                </div>
+              }
+            />
           </div>
         </div>
 
         {/* Right: Prominent Ballot Image Display */}
         <div className="flex flex-col items-center justify-center bg-white border border-[#c0c9bb] rounded-xl px-2.5 py-1.5 shrink-0 shadow-2xs">
-          {resolvedSymbolUrl ? (
-            <img
-              src={resolvedSymbolUrl}
-              alt="Ballot Image"
-              className="w-14 h-14 object-contain rounded-md"
-            />
-          ) : (
-            <div className="w-14 h-14 rounded-md bg-[#f4f4f0] text-[#717a6d] font-bold text-[10px] flex items-center justify-center text-center">
-              No Image
-            </div>
-          )}
+          <SafeImage
+            src={symbol_image_url}
+            alt="Ballot Image"
+            className="w-14 h-14 object-contain rounded-md"
+            fallback={
+              <div className="w-14 h-14 rounded-md bg-[#f4f4f0] text-[#717a6d] font-bold text-[10px] flex items-center justify-center text-center">
+                No Image
+              </div>
+            }
+          />
           <span className="text-[9px] font-bold text-[#717a6d] uppercase tracking-wider mt-1">
             Ballot Image
           </span>

@@ -30,6 +30,7 @@ import {
 
 import { API_BASE_URL, SERVER_BASE_URL, resolveMediaUrl } from '../../../lib/api';
 import LiveTurnoutGraph from '../../../components/LiveTurnoutGraph';
+import SafeImage from '../../../components/SafeImage';
 import { convertScheduleFieldsToIso, isoToLocalInput, localInputToIso } from '../../../lib/dateTime';
 
 export default function AdminDashboardPage() {
@@ -1462,17 +1463,16 @@ export default function AdminDashboardPage() {
                             <tr key={cand.id} className="hover:bg-[#f4f4f0] transition-colors">
                               <td className="px-6 py-4">
                                 <div className="flex items-center space-x-3">
-                                  {cand.photo_url ? (
-                                    <img
-                                      src={resolveMediaUrl(cand.photo_url)}
-                                      alt={cand.name}
-                                      className="w-9 h-9 rounded-full object-cover border border-[#c0c9bb] shrink-0"
-                                    />
-                                  ) : (
-                                    <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                                      {(cand.name || 'C').charAt(0)}
-                                    </div>
-                                  )}
+                                  <SafeImage
+                                    src={cand.photo_url}
+                                    alt={cand.name}
+                                    className="w-9 h-9 rounded-full object-cover border border-[#c0c9bb] shrink-0"
+                                    fallback={
+                                      <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                        {(cand.name || 'C').charAt(0)}
+                                      </div>
+                                    }
+                                  />
                                   <div>
                                     <p className="text-xs font-bold text-[#1b1c1a]">{cand.name}</p>
                                     <p className="text-[11px] text-[#717a6d]">{cand.department_name || '—'}</p>
@@ -1584,17 +1584,16 @@ export default function AdminDashboardPage() {
                           <tr key={cand.id} className="hover:bg-[#f4f4f0] transition-colors">
                             <td className="px-6 py-4">
                               <div className="flex items-center space-x-3">
-                                {cand.photo_url ? (
-                                  <img
-                                    src={resolveMediaUrl(cand.photo_url)}
-                                    alt={cand.name}
-                                    className="w-10 h-10 rounded-full object-cover border border-[#00450d] shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-10 h-10 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                                    {(cand.name || 'C').charAt(0)}
-                                  </div>
-                                )}
+                                <SafeImage
+                                  src={cand.photo_url}
+                                  alt={cand.name}
+                                  className="w-10 h-10 rounded-full object-cover border border-[#00450d] shrink-0"
+                                  fallback={
+                                    <div className="w-10 h-10 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                      {(cand.name || 'C').charAt(0)}
+                                    </div>
+                                  }
+                                />
                                 <div>
                                   <p className="text-xs font-bold text-[#1b1c1a]">{cand.name}</p>
                                   <p className="text-[11px] text-[#717a6d]">{cand.department_name || '—'}</p>
@@ -1604,13 +1603,11 @@ export default function AdminDashboardPage() {
                             <td className="px-6 py-4">
                               <div className="flex items-center space-x-2">
                                 <span className="text-xs font-semibold text-[#00450d]">{cand.party || 'Not submitted'}</span>
-                                {cand.symbol_image_url && (
-                                  <img
-                                    src={resolveMediaUrl(cand.symbol_image_url)}
-                                    alt="Ballot Image"
-                                    className="w-7 h-7 object-contain rounded border border-[#c0c9bb] bg-white p-0.5"
-                                  />
-                                )}
+                                <SafeImage
+                                  src={cand.symbol_image_url}
+                                  alt="Ballot Image"
+                                  className="w-7 h-7 object-contain rounded border border-[#c0c9bb] bg-white p-0.5"
+                                />
                               </div>
                             </td>
                             <td className="px-6 py-4">
@@ -1668,8 +1665,22 @@ export default function AdminDashboardPage() {
                     {students.map((stud) => (
                       <tr key={stud.id} className="hover:bg-[#f4f4f0] transition-colors">
                         <td className="px-6 py-4">
-                          <p className="text-xs font-bold text-[#1b1c1a]">{stud.full_name || 'Registered Voter'}</p>
-                          <p className="text-[11px] text-[#717a6d]">{stud.email}</p>
+                          <div className="flex items-center space-x-3">
+                            <SafeImage
+                              src={stud.profile_image_url || stud.photo_url}
+                              alt={stud.full_name || 'Voter'}
+                              className="w-9 h-9 rounded-full object-cover border border-[#00450d] shrink-0"
+                              fallback={
+                                <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                  {(stud.full_name || 'V').charAt(0)}
+                                </div>
+                              }
+                            />
+                            <div>
+                              <p className="text-xs font-bold text-[#1b1c1a]">{stud.full_name || 'Registered Voter'}</p>
+                              <p className="text-[11px] text-[#717a6d]">{stud.email}</p>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-6 py-4">
                           <p className="text-xs font-mono font-bold text-[#00450d]">{stud.registration_number}</p>
@@ -2372,17 +2383,16 @@ export default function AdminDashboardPage() {
               <div className="flex items-center space-x-4">
                 {/* Live Webcam Captured Photo */}
                 <div className="relative shrink-0">
-                  {selectedCandidateModal.photo_url ? (
-                    <img
-                      src={resolveMediaUrl(selectedCandidateModal.photo_url)}
-                      alt={selectedCandidateModal.name}
-                      className="w-20 h-20 rounded-2xl object-cover border-2 border-[#00450d] shadow-sm"
-                    />
-                  ) : (
-                    <div className="w-20 h-20 rounded-2xl bg-[#00450d] text-white font-bold text-2xl flex items-center justify-center shadow-sm">
-                      {selectedCandidateModal.name.charAt(0)}
-                    </div>
-                  )}
+                  <SafeImage
+                    src={selectedCandidateModal.photo_url}
+                    alt={selectedCandidateModal.name}
+                    className="w-20 h-20 rounded-2xl object-cover border-2 border-[#00450d] shadow-sm"
+                    fallback={
+                      <div className="w-20 h-20 rounded-2xl bg-[#00450d] text-white font-bold text-2xl flex items-center justify-center shadow-sm">
+                        {(selectedCandidateModal.name || 'C').charAt(0)}
+                      </div>
+                    }
+                  />
                   <span className="absolute -bottom-2 -right-1 bg-[#a0f399] text-[#005312] text-[9px] font-black px-1.5 py-0.5 rounded border border-[#00450d]">
                     {selectedCandidateModal.photo_url ? 'UPLOADED' : 'NO PHOTO'}
                   </span>
@@ -2404,17 +2414,16 @@ export default function AdminDashboardPage() {
 
               {/* Ballot Image */}
               <div className="flex flex-col items-center justify-center p-3 bg-white border border-[#c0c9bb] rounded-xl shrink-0 min-w-[110px]">
-                {selectedCandidateModal.symbol_image_url ? (
-                  <img
-                    src={resolveMediaUrl(selectedCandidateModal.symbol_image_url)}
-                    alt="Ballot Image"
-                    className="w-14 h-14 object-contain rounded-lg p-1"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-lg bg-[#f4f4f0] text-[#717a6d] font-bold text-[10px] flex items-center justify-center border">
-                    No Image
-                  </div>
-                )}
+                <SafeImage
+                  src={selectedCandidateModal.symbol_image_url}
+                  alt="Ballot Image"
+                  className="w-14 h-14 object-contain rounded-lg p-1"
+                  fallback={
+                    <div className="w-12 h-12 rounded-lg bg-[#f4f4f0] text-[#717a6d] font-bold text-[10px] flex items-center justify-center border">
+                      No Image
+                    </div>
+                  }
+                />
                 <span className="text-[10px] font-extrabold text-[#00450d] mt-1 text-center">
                   {selectedCandidateModal.symbol_image_url ? 'Ballot Image' : 'Not uploaded'}
                 </span>

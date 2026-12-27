@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import StudentSidebar from '../../../components/StudentSidebar';
 import FaceCapture from '../../../components/FaceCapture';
+import SafeImage from '../../../components/SafeImage';
 import {
   Vote,
   ShieldCheck,
@@ -245,18 +246,17 @@ export default function StudentDashboardPage() {
           <div className="flex flex-col md:flex-row items-center md:items-start gap-6 border-b border-[#c0c9bb] pb-6">
             {/* Captured Profile Picture */}
             <div className="relative shrink-0 text-center">
-              {student.profile_image_url || student.photo_url ? (
-                <img
-                  src={resolveMediaUrl(student.profile_image_url || student.photo_url)}
-                  alt={student.full_name || 'Student'}
-                  className="w-32 h-32 rounded-2xl object-cover border-4 border-[#00450d] shadow-md"
-                />
-              ) : (
-                <div className="w-32 h-32 rounded-2xl bg-[#00450d] text-white flex flex-col items-center justify-center font-bold shadow-md">
-                  <User className="w-12 h-12 mb-1 text-[#a0f399]" />
-                  <span className="text-[11px]">No Photo</span>
-                </div>
-              )}
+              <SafeImage
+                src={student.profile_image_url || student.photo_url}
+                alt={student.full_name || 'Student'}
+                className="w-32 h-32 rounded-2xl object-cover border-4 border-[#00450d] shadow-md"
+                fallback={
+                  <div className="w-32 h-32 rounded-2xl bg-[#00450d] text-white flex flex-col items-center justify-center font-bold shadow-md">
+                    <User className="w-12 h-12 mb-1 text-[#a0f399]" />
+                    <span className="text-[11px]">No Photo</span>
+                  </div>
+                }
+              />
               <span className="mt-2 inline-flex items-center space-x-1 bg-[#00450d] text-white text-[10px] font-black px-3 py-1 rounded-full shadow">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#a0f399]" />
                 <span className="uppercase">{student.user_role || student.role || 'VOTER'}</span>
@@ -508,17 +508,16 @@ export default function StudentDashboardPage() {
                   >
                     <div className="space-y-3">
                       <div className="flex items-center space-x-3">
-                        {cand.photo_url ? (
-                          <img
-                            src={resolveMediaUrl(cand.photo_url)}
-                            alt={cand.name}
-                            className="w-14 h-14 rounded-2xl object-cover border-2 border-[#00450d]"
-                          />
-                        ) : (
-                          <div className="w-14 h-14 rounded-2xl bg-[#00450d] text-white flex items-center justify-center font-bold text-lg">
-                            {(cand.name || 'C').charAt(0)}
-                          </div>
-                        )}
+                        <SafeImage
+                          src={cand.photo_url}
+                          alt={cand.name}
+                          className="w-14 h-14 rounded-2xl object-cover border-2 border-[#00450d]"
+                          fallback={
+                            <div className="w-14 h-14 rounded-2xl bg-[#00450d] text-white flex items-center justify-center font-bold text-lg">
+                              {(cand.name || 'C').charAt(0)}
+                            </div>
+                          }
+                        />
 
                         <div className="flex-1">
                           <h4 className="text-sm font-extrabold text-[#1b1c1a]">{cand.name}</h4>
@@ -527,14 +526,12 @@ export default function StudentDashboardPage() {
                           </span>
                         </div>
 
-                        {cand.symbol_image_url && (
-                          <img
-                            src={resolveMediaUrl(cand.symbol_image_url)}
-                            alt="Ballot Image"
-                            className="w-12 h-12 object-contain rounded-lg border border-[#c0c9bb] bg-white p-1"
-                            title="Ballot Image"
-                          />
-                        )}
+                        <SafeImage
+                          src={cand.symbol_image_url}
+                          alt="Ballot Image"
+                          className="w-12 h-12 object-contain rounded-lg border border-[#c0c9bb] bg-white p-1"
+                          title="Ballot Image"
+                        />
                       </div>
 
                       <p className="text-xs text-[#41493e] leading-relaxed bg-white p-3 rounded-xl border border-[#c0c9bb]/60">

@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import StudentSidebar from '../../../components/StudentSidebar';
+import SafeImage from '../../../components/SafeImage';
 import { candidateAPI, electionAPI, resolveMediaUrl } from '../../../lib/api';
 import {
   Sparkles,
@@ -604,7 +605,16 @@ export default function CandidateNominationPage() {
 
               {existingSymbolUrl && !symbolFile && (
                 <div className="p-2 border border-[#c0c9bb] rounded-xl flex items-center space-x-3 bg-white">
-                  <img src={resolveMediaUrl(existingSymbolUrl)} alt="Ballot Image" className="w-14 h-14 object-contain rounded-md" />
+                  <SafeImage
+                    src={existingSymbolUrl}
+                    alt="Ballot Image"
+                    className="w-14 h-14 object-contain rounded-md"
+                    fallback={
+                      <div className="w-14 h-14 rounded-md bg-[#f4f4f0] text-[#717a6d] text-[10px] font-bold flex items-center justify-center">
+                        No Image
+                      </div>
+                    }
+                  />
                   <div>
                     <span className="text-[11px] text-[#00450d] font-bold block">Ballot Image Saved</span>
                     <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1.5 py-0.5 rounded font-bold">Uploaded</span>

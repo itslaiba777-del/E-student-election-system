@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import StudentSidebar from '../../../components/StudentSidebar';
+import SafeImage from '../../../components/SafeImage';
 import { studentAPI, candidateAPI, resolveMediaUrl } from '../../../lib/api';
 import {
   User,
@@ -143,22 +144,23 @@ export default function StudentProfilePage() {
 
               {/* Profile Captured Photo Display */}
               <div className="relative mt-4 w-28 h-28 rounded-full border-4 border-white shadow-lg overflow-hidden bg-[#e9e8e4] flex items-center justify-center">
-                {student.profile_image_url ? (
-                  <img
-                    src={resolveMediaUrl(student.profile_image_url)}
-                    alt={student.full_name || 'Student'}
-                    className="w-full h-full object-cover"
-                  />
-                ) : student.has_biometrics || student.face_encoding ? (
-                  <div className="w-full h-full bg-[#00450d]/10 flex flex-col items-center justify-center text-[#00450d] p-2">
-                    <User className="w-12 h-12" />
-                    <span className="text-[9px] font-bold mt-1 bg-[#a0f399] px-2 py-0.5 rounded-full text-[#005312]">
-                      Face Biometric Verified
-                    </span>
-                  </div>
-                ) : (
-                  <User className="w-16 h-16 text-[#717a6d]" />
-                )}
+                <SafeImage
+                  src={student.profile_image_url}
+                  alt={student.full_name || 'Student'}
+                  className="w-full h-full object-cover"
+                  fallback={
+                    student.has_biometrics || student.face_encoding ? (
+                      <div className="w-full h-full bg-[#00450d]/10 flex flex-col items-center justify-center text-[#00450d] p-2">
+                        <User className="w-12 h-12" />
+                        <span className="text-[9px] font-bold mt-1 bg-[#a0f399] px-2 py-0.5 rounded-full text-[#005312]">
+                          Face Verified
+                        </span>
+                      </div>
+                    ) : (
+                      <User className="w-16 h-16 text-[#717a6d]" />
+                    )
+                  }
+                />
               </div>
 
               <h2 className="text-lg font-bold text-[#1b1c1a] mt-4">{student.full_name || '—'}</h2>

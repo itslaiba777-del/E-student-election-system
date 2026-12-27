@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 
 import { API_BASE_URL, candidateAPI, resolveMediaUrl } from '../../../lib/api';
+import SafeImage from '../../../components/SafeImage';
 
 export default function SuperAdminCandidatesPage() {
   const router = useRouter();
@@ -208,17 +209,16 @@ export default function SuperAdminCandidatesPage() {
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center space-x-3">
-                          {cand.photo_url ? (
-                            <img
-                              src={resolveMediaUrl(cand.photo_url)}
-                              alt={candidateName}
-                              className="w-9 h-9 rounded-full object-cover border border-[#00450d] shrink-0"
-                            />
-                          ) : (
-                            <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                              {candidateName.charAt(0)}
-                            </div>
-                          )}
+                          <SafeImage
+                            src={cand.photo_url}
+                            alt={candidateName}
+                            className="w-9 h-9 rounded-full object-cover border border-[#00450d] shrink-0"
+                            fallback={
+                              <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                {candidateName.charAt(0)}
+                              </div>
+                            }
+                          />
                           <div>
                             <p className="font-bold text-xs text-[#1b1c1a]">{candidateName}</p>
                             <p className="text-[11px] text-[#717a6d]">{cand.election_title || '—'}</p>
@@ -229,13 +229,11 @@ export default function SuperAdminCandidatesPage() {
                       <td className="px-6 py-4">
                         <div className="flex items-center space-x-2">
                           <span className="text-xs font-bold text-[#00450d]">{cand.party || cand.party_name || 'Not submitted'}</span>
-                          {cand.symbol_image_url && (
-                            <img
-                              src={resolveMediaUrl(cand.symbol_image_url)}
-                              alt="Ballot Image"
-                              className="w-6 h-6 object-contain rounded border border-[#c0c9bb]"
-                            />
-                          )}
+                          <SafeImage
+                            src={cand.symbol_image_url}
+                            alt="Ballot Image"
+                            className="w-6 h-6 object-contain rounded border border-[#c0c9bb]"
+                          />
                         </div>
                       </td>
 
@@ -309,17 +307,16 @@ export default function SuperAdminCandidatesPage() {
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               <div className="flex flex-col items-center text-center space-y-3">
                 <div className="relative w-28 h-28 rounded-full border-4 border-[#00450d] shadow-md overflow-hidden bg-[#e9e8e4] flex items-center justify-center">
-                  {selectedCandidate.photo_url ? (
-                    <img
-                      src={resolveMediaUrl(selectedCandidate.photo_url)}
-                      alt={selectedCandidate.name || selectedCandidate.full_name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="font-black text-[#00450d] text-2xl">
-                      {(selectedCandidate.name || selectedCandidate.full_name || 'C').charAt(0)}
-                    </span>
-                  )}
+                  <SafeImage
+                    src={selectedCandidate.photo_url}
+                    alt={selectedCandidate.name || selectedCandidate.full_name}
+                    className="w-full h-full object-cover"
+                    fallback={
+                      <span className="font-black text-[#00450d] text-2xl">
+                        {(selectedCandidate.name || selectedCandidate.full_name || 'C').charAt(0)}
+                      </span>
+                    }
+                  />
                 </div>
 
                 <div>
@@ -336,16 +333,12 @@ export default function SuperAdminCandidatesPage() {
                     {selectedCandidate.party || selectedCandidate.party_name || 'Not submitted'}
                   </span>
 
-                  {selectedCandidate.symbol_image_url && (
-                    <div className="px-3 py-1 bg-white border border-[#c0c9bb] rounded-full flex items-center space-x-1.5 text-xs font-bold text-[#1b1c1a]">
-                      <img
-                        src={resolveMediaUrl(selectedCandidate.symbol_image_url)}
-                        alt="Ballot Image"
-                        className="w-5 h-5 object-contain"
-                      />
-                      <span>Ballot Image</span>
-                    </div>
-                  )}
+                  <SafeImage
+                    src={selectedCandidate.symbol_image_url}
+                    alt="Ballot Image"
+                    className="w-5 h-5 object-contain"
+                    fallback={<span className="text-[10px] text-[#717a6d]">No Image</span>}
+                  />
                 </div>
               </div>
 

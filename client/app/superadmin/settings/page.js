@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { API_BASE_URL } from '../../../lib/api';
+import SafeImage from '../../../components/SafeImage';
 import {
   DEFAULT_REG_PATTERN,
   isMaskPattern,
@@ -347,17 +348,18 @@ export default function SuperAdminSettingsPage() {
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-6 p-4 bg-[#faf9f5] border border-[#c0c9bb] rounded-2xl">
               <div className="w-20 h-20 rounded-2xl bg-white border border-[#c0c9bb] flex items-center justify-center p-2 shrink-0 overflow-hidden shadow-xs">
-                {logoPreview ? (
-                  <img src={logoPreview} alt="University Logo" className="w-full h-full object-contain" />
-                ) : (
-                  <Building2 className="w-10 h-10 text-[#717a6d]" />
-                )}
+                <SafeImage
+                  src={logoPreview}
+                  alt="University Logo"
+                  className="w-full h-full object-contain"
+                  fallback={<Building2 className="w-10 h-10 text-[#717a6d]" />}
+                />
               </div>
 
               <div className="flex-1 space-y-2">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   onChange={handleLogoChange}
                   className="w-full text-xs text-[#717a6d] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#00450d] file:text-white hover:file:bg-[#006017] cursor-pointer"
                 />

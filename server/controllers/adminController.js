@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const fs = require('fs');
 const path = require('path');
 const db = require('../config/db');
+const { deleteMediaByUrl } = require('../utils/mediaStorage');
 
 const UPLOADS_ROOT = path.resolve(__dirname, '../uploads');
 const ALLOWED_STATUSES = ['active', 'locked', 'pending', 'deactivated'];
@@ -417,6 +418,7 @@ const deleteStudent = async (req, res) => {
         console.warn('Could not delete image file:', fileErr.message);
       }
     }
+    await deleteMediaByUrl(student.profile_image_url);
 
     await db.query('DELETE FROM voters WHERE id = $1', [voterId]);
 

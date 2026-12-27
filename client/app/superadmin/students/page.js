@@ -23,6 +23,7 @@ import {
 
 import { API_BASE_URL, SERVER_BASE_URL } from '../../../lib/api';
 import { useBranding } from '../../../context/BrandingContext';
+import SafeImage from '../../../components/SafeImage';
 import {
   sanitizeLettersOnly,
   formatCNIC,
@@ -331,21 +332,16 @@ export default function SuperAdminStudentsPage() {
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center space-x-3">
-                          {stud.profile_image_url || stud.photo_url ? (
-                            <img
-                              src={
-                                (stud.profile_image_url || stud.photo_url).startsWith('http')
-                                  ? stud.profile_image_url || stud.photo_url
-                                  : `${SERVER_BASE_URL}${stud.profile_image_url || stud.photo_url}`
-                              }
-                              alt={stud.full_name}
-                              className="w-10 h-10 rounded-xl object-cover border-2 border-[#00450d]"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-xl bg-[#00450d] text-white flex items-center justify-center font-bold text-sm">
-                              {stud.full_name ? stud.full_name.charAt(0) : 'V'}
-                            </div>
-                          )}
+                          <SafeImage
+                            src={stud.profile_image_url || stud.photo_url}
+                            alt={stud.full_name}
+                            className="w-10 h-10 rounded-xl object-cover border-2 border-[#00450d]"
+                            fallback={
+                              <div className="w-10 h-10 rounded-xl bg-[#00450d] text-white flex items-center justify-center font-bold text-sm">
+                                {stud.full_name ? stud.full_name.charAt(0) : 'V'}
+                              </div>
+                            }
+                          />
                           <div>
                             <p className="text-xs font-bold text-[#1b1c1a]">{stud.full_name || 'Registered Voter'}</p>
                             <p className="text-[11px] text-[#717a6d]">{stud.email}</p>
@@ -475,22 +471,17 @@ export default function SuperAdminStudentsPage() {
               {activeTab === 'details' && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row items-center gap-6 bg-[#faf9f5] p-5 rounded-2xl border border-[#c0c9bb]/60">
-                    {selectedStudent.profile_image_url || selectedStudent.photo_url ? (
-                      <img
-                        src={
-                          (selectedStudent.profile_image_url || selectedStudent.photo_url).startsWith('http')
-                            ? selectedStudent.profile_image_url || selectedStudent.photo_url
-                            : `${SERVER_BASE_URL}${selectedStudent.profile_image_url || selectedStudent.photo_url}`
-                        }
-                        alt={selectedStudent.full_name}
-                        className="w-28 h-28 rounded-2xl object-cover border-4 border-[#00450d] shadow-md shrink-0"
-                      />
-                    ) : (
-                      <div className="w-28 h-28 rounded-2xl bg-[#00450d] text-white flex flex-col items-center justify-center font-bold shadow-md shrink-0">
-                        <User className="w-10 h-10 mb-1 text-[#a0f399]" />
-                        <span className="text-[10px]">No Photo</span>
-                      </div>
-                    )}
+                    <SafeImage
+                      src={selectedStudent.profile_image_url || selectedStudent.photo_url}
+                      alt={selectedStudent.full_name}
+                      className="w-28 h-28 rounded-2xl object-cover border-4 border-[#00450d] shadow-md shrink-0"
+                      fallback={
+                        <div className="w-28 h-28 rounded-2xl bg-[#00450d] text-white flex flex-col items-center justify-center font-bold shadow-md shrink-0">
+                          <User className="w-10 h-10 mb-1 text-[#a0f399]" />
+                          <span className="text-[10px]">No Photo</span>
+                        </div>
+                      }
+                    />
 
                     <div className="flex-1 space-y-2 text-center sm:text-left">
                       <h3 className="text-xl font-black text-[#00450d]">{selectedStudent.full_name}</h3>

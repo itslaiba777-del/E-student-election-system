@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { Vote, LogOut } from 'lucide-react';
 import { useBranding } from '../context/BrandingContext';
+import SafeImage from './SafeImage';
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -51,13 +52,16 @@ export default function Navbar() {
       <nav className="flex justify-between items-center w-full px-6 max-w-7xl mx-auto h-16">
         {/* Left: Dynamic University Name & Logo */}
         <Link href="/" className="flex items-center space-x-3 group">
-          {logoUrl ? (
-            <img src={logoUrl} alt={universityName} className="h-9 w-9 object-contain rounded-md" />
-          ) : (
-            <div className="p-2 bg-[#00450d] rounded-lg group-hover:bg-[#1b5e20] transition-colors shadow-sm">
-              <Vote className="h-5 w-5 text-white" />
-            </div>
-          )}
+          <SafeImage
+            src={logoUrl}
+            alt={universityName}
+            className="h-9 w-9 object-contain rounded-md"
+            fallback={
+              <div className="p-2 bg-[#00450d] rounded-lg group-hover:bg-[#1b5e20] transition-colors shadow-sm">
+                <Vote className="h-5 w-5 text-white" />
+              </div>
+            }
+          />
           <div>
             <span className="font-extrabold text-lg text-[#00450d] tracking-tight block leading-tight">
               {universityName}

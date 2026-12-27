@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { candidateAPI, electionAPI, resolveMediaUrl } from '../../../lib/api';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import AccessRestricted from '../../../components/AccessRestricted';
+import SafeImage from '../../../components/SafeImage';
 import {
   UserPlus,
   ShieldCheck,
@@ -509,17 +510,16 @@ export default function AdminCandidatesPage() {
               <div className="flex flex-col items-center text-center space-y-3">
                 {/* Candidate Ballot Photo */}
                 <div className="relative w-28 h-28 rounded-full border-4 border-[#00450d] shadow-md overflow-hidden bg-[#e9e8e4] flex items-center justify-center">
-                  {selectedCandidate.photo_url ? (
-                    <img
-                      src={resolveMediaUrl(selectedCandidate.photo_url)}
-                      alt={selectedCandidate.full_name || 'Candidate'}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="font-black text-[#00450d] text-2xl">
-                      {(selectedCandidate.full_name || 'C').charAt(0)}
-                    </span>
-                  )}
+                  <SafeImage
+                    src={selectedCandidate.photo_url}
+                    alt={selectedCandidate.full_name || 'Candidate'}
+                    className="w-full h-full object-cover"
+                    fallback={
+                      <span className="font-black text-[#00450d] text-2xl">
+                        {(selectedCandidate.full_name || 'C').charAt(0)}
+                      </span>
+                    }
+                  />
                 </div>
 
                 <div>
@@ -536,16 +536,12 @@ export default function AdminCandidatesPage() {
                     {selectedCandidate.party || selectedCandidate.party_name || 'Not submitted'}
                   </span>
                   
-                  {selectedCandidate.symbol_image_url && (
-                    <div className="px-3 py-1 bg-white border border-[#c0c9bb] rounded-full flex items-center space-x-1.5 text-xs font-bold text-[#1b1c1a]">
-                      <img
-                        src={resolveMediaUrl(selectedCandidate.symbol_image_url)}
-                        alt="Ballot Image"
-                        className="w-5 h-5 object-contain"
-                      />
-                      <span>Ballot Image</span>
-                    </div>
-                  )}
+                  <SafeImage
+                    src={selectedCandidate.symbol_image_url}
+                    alt="Ballot Image"
+                    className="w-5 h-5 object-contain"
+                    fallback={<span className="text-[10px] text-[#717a6d]">No Image</span>}
+                  />
                 </div>
 
                 {selectedCandidate.slogan && (
