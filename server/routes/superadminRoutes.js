@@ -5,6 +5,7 @@ const {
   createAdmin,
   updateAdminStatus,
   updateAdminPassword,
+  deleteAdmin,
   getAllAdmins,
   getSystemSettings,
   updateSystemSettings,
@@ -27,6 +28,7 @@ router.get('/dashboard', getSuperadminDashboard);
 router.post('/admins', createAdmin);
 router.put('/admins/:id/status', updateAdminStatus);
 router.put('/admins/:id/password', updateAdminPassword);
+router.delete('/admins/:id', deleteAdmin);
 router.get('/admins', getAllAdmins);
 
 router.get('/settings', getSystemSettings);

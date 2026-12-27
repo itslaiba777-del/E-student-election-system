@@ -418,11 +418,42 @@ const getApprovedCandidates = async (req, res) => {
   }
 };
 
+/**
+ * SuperAdmin Permanently Delete Admin Account & Permissions
+ */
+const deleteAdmin = async (req, res) => {
+  try {
+    const adminId = parsePositiveInt(req.params.id);
+    if (!adminId) {
+      return res.status(400).json({ message: 'Valid admin ID is required.' });
+    }
+
+    await db.query('DELETE FROM admin_permissions WHERE admin_id = $1', [adminId]);
+    const deleted = await db.query(
+      'DELETE FROM admins WHERE id = $1 RETURNING id, name, email',
+      [adminId]
+    );
+
+    if (!deleted.rows || deleted.rows.length === 0) {
+      return res.status(404).json({ message: 'Admin account not found.' });
+    }
+
+    return res.status(200).json({
+      message: `Admin '${deleted.rows[0].name}' permanently deleted from database.`,
+      deleted_admin: deleted.rows[0],
+    });
+  } catch (error) {
+    console.error('Delete admin error:', error);
+    return res.status(500).json({ message: 'Server error deleting admin account.' });
+  }
+};
+
 module.exports = {
   getSuperadminDashboard,
   createAdmin,
   updateAdminStatus,
   updateAdminPassword,
+  deleteAdmin,
   getAllAdmins,
   getSystemSettings,
   updateSystemSettings,

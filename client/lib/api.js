@@ -176,6 +176,7 @@ export const superadminAPI = {
   createAdmin: (data) => api.post('/superadmin/admins', data),
   updateAdminStatus: (id, status) => api.put(`/superadmin/admins/${id}/status`, { status }),
   updateAdminPassword: (id, new_password) => api.put(`/superadmin/admins/${id}/password`, { new_password }),
+  deleteAdmin: (id) => api.delete(`/superadmin/admins/${id}`),
   getSettings: () => api.get('/superadmin/settings'),
 };
 

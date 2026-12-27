@@ -167,6 +167,34 @@ export default function SuperAdminManageAdminsPage() {
     }
   };
 
+  const getLevelMeta = (level) => {
+    const normalized = String(level || 'university').toLowerCase();
+    if (normalized === 'faculty') return { label: 'Faculty Admin', score: 80, badgeClass: 'bg-[#1b6d24] text-white' };
+    if (normalized === 'department') return { label: 'Department Admin', score: 70, badgeClass: 'bg-[#41493e] text-white' };
+    return { label: 'University Admin', score: 100, badgeClass: 'bg-[#00450d] text-white' };
+  };
+
+  const handleOpenDeleteAdmin = (adm, e) => {
+    e.stopPropagation();
+    setDeletingAdmin(adm);
+    setIsDeleteModalOpen(true);
+  };
+
+  const handleConfirmDeleteAdmin = async () => {
+    if (!deletingAdmin) return;
+    setProcessing(true);
+    try {
+      await superadminAPI.deleteAdmin(deletingAdmin.id);
+      setAdmins((prev) => prev.filter((item) => item.id !== deletingAdmin.id));
+      setIsDeleteModalOpen(false);
+      setDeletingAdmin(null);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete admin from database.');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     setProcessing(true);
@@ -343,7 +371,7 @@ export default function SuperAdminManageAdminsPage() {
                   <th className="px-6 py-3.5">Default Username</th>
                   <th className="px-6 py-3.5">Admin Level</th>
                   <th className="px-6 py-3.5">Status</th>
-                  <th className="px-6 py-3.5 text-right">Actions / Password Reset</th>
+                  <th className="px-6 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#c0c9bb]">
@@ -372,9 +400,14 @@ export default function SuperAdminManageAdminsPage() {
                       </td>
 
                       <td className="px-6 py-4">
-                        <span className="px-3 py-1 bg-[#00450d] text-white rounded-full text-[10px] font-bold uppercase">
-                          {adm.level || 'University'} Admin
-                        </span>
+                        {(() => {
+                          const meta = getLevelMeta(adm.level);
+                          return (
+                            <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase whitespace-nowrap ${meta.badgeClass}`}>
+                              {meta.label} ({meta.score})
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       <td className="px-6 py-4">
@@ -395,11 +428,20 @@ export default function SuperAdminManageAdminsPage() {
                         <div className="flex justify-end items-center space-x-2">
                           <button
                             onClick={(e) => handleOpenPasswordReset(adm, e)}
-                            className="px-3 py-1.5 bg-[#00450d] hover:bg-[#006017] text-white text-xs font-bold rounded-xl flex items-center space-x-1 shadow-2xs"
+                            className="px-2.5 py-1.5 bg-[#00450d] hover:bg-[#006017] text-white text-[11px] font-bold rounded-lg flex items-center space-x-1 shadow-2xs whitespace-nowrap transition-colors"
                             title="Reset Admin Password"
                           >
                             <Key className="w-3.5 h-3.5 text-[#acf4a4]" />
                             <span>Reset Password</span>
+                          </button>
+
+                          <button
+                            onClick={(e) => handleOpenDeleteAdmin(adm, e)}
+                            className="px-2.5 py-1.5 bg-[#ffdad6] hover:bg-[#ffb4ab] text-[#ba1a1a] text-[11px] font-bold rounded-lg flex items-center space-x-1 border border-[#ba1a1a]/20 whitespace-nowrap transition-colors"
+                            title="Delete Admin Profile"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Profile</span>
                           </button>
                         </div>
                       </td>
@@ -455,9 +497,9 @@ export default function SuperAdminManageAdminsPage() {
                   onChange={(e) => setFormData({ ...formData, level: e.target.value })}
                   className="w-full px-3 py-2 text-xs border border-[#c0c9bb] rounded-xl focus:ring-2 focus:ring-[#00450d] outline-none bg-white font-semibold"
                 >
-                  <option value="university">University Level Admin</option>
-                  <option value="faculty">Faculty Level Admin</option>
-                  <option value="department">Department Level Admin</option>
+                  <option value="university">University Level Admin (100)</option>
+                  <option value="faculty">Faculty Level Admin (80)</option>
+                  <option value="department">Department Level Admin (70)</option>
                 </select>
               </div>
 
@@ -560,6 +602,21 @@ export default function SuperAdminManageAdminsPage() {
           </div>
         </div>
       )}
+      {/* Modal: Confirm Delete Admin */}
+      <ConfirmationModal
+        isOpen={isDeleteModalOpen}
+        iconType="warning"
+        heading="Delete Admin Profile?"
+        description={`Kya aap waqai admin '${deletingAdmin?.name || deletingAdmin?.email || ''}' ko delete karna chahte hain? Confirm karne par ye profile database se permanently delete ho jayega.`}
+        confirmLabel={processing ? 'Deleting...' : 'Yes, Delete Admin'}
+        confirmButtonStyle="destructive"
+        onConfirm={handleConfirmDeleteAdmin}
+        onCancel={() => {
+          if (processing) return;
+          setIsDeleteModalOpen(false);
+          setDeletingAdmin(null);
+        }}
+      />
     </div>
   );
 }
