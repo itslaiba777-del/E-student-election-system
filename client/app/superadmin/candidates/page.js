@@ -17,9 +17,11 @@ import {
   FileText,
   Award,
   ChevronRight,
+  Eye,
+  Trash2,
 } from 'lucide-react';
 
-import { API_BASE_URL, resolveMediaUrl } from '../../../lib/api';
+import { API_BASE_URL, candidateAPI, resolveMediaUrl } from '../../../lib/api';
 
 export default function SuperAdminCandidatesPage() {
   const router = useRouter();
@@ -43,6 +45,20 @@ export default function SuperAdminCandidatesPage() {
       }
     } catch (e) {
       setCandidates([]);
+    }
+  };
+
+  const handleDeleteCandidate = async (candidateId, candidateName) => {
+    if (!confirm(`Are you sure you want to permanently delete candidate '${candidateName || 'this candidate'}' from the database?`)) {
+      return;
+    }
+    try {
+      const res = await candidateAPI.delete(candidateId);
+      setCandidates((prev) => prev.filter((c) => c.id !== candidateId));
+      setSelectedCandidate((prev) => (prev && prev.id === candidateId ? null : prev));
+      alert(res.data?.message || 'Candidate deleted permanently.');
+    } catch (e) {
+      alert(`❌ ${e.response?.data?.message || 'Failed to delete candidate from database.'}`);
     }
   };
 
@@ -174,11 +190,11 @@ export default function SuperAdminCandidatesPage() {
               <thead className="bg-[#f4f4f0] border-b border-[#c0c9bb] text-[11px] font-bold text-[#717a6d] uppercase tracking-wider">
                 <tr>
                   <th className="px-6 py-3.5">Candidate Name</th>
-                  <th className="px-6 py-3.5">Party & Symbol</th>
+                  <th className="px-6 py-3.5">Party & Ballot Image</th>
                   <th className="px-6 py-3.5">Contesting Seat</th>
                   <th className="px-6 py-3.5">Department</th>
                   <th className="px-6 py-3.5">Status</th>
-                  <th className="px-6 py-3.5" />
+                  <th className="px-6 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#c0c9bb]">
@@ -192,9 +208,17 @@ export default function SuperAdminCandidatesPage() {
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center space-x-3">
-                          <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                            {candidateName.charAt(0)}
-                          </div>
+                          {cand.photo_url ? (
+                            <img
+                              src={resolveMediaUrl(cand.photo_url)}
+                              alt={candidateName}
+                              className="w-9 h-9 rounded-full object-cover border border-[#00450d] shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                              {candidateName.charAt(0)}
+                            </div>
+                          )}
                           <div>
                             <p className="font-bold text-xs text-[#1b1c1a]">{candidateName}</p>
                             <p className="text-[11px] text-[#717a6d]">{cand.election_title || '—'}</p>
@@ -208,8 +232,8 @@ export default function SuperAdminCandidatesPage() {
                           {cand.symbol_image_url && (
                             <img
                               src={resolveMediaUrl(cand.symbol_image_url)}
-                              alt="Symbol"
-                              className="w-5 h-5 object-contain rounded border border-[#c0c9bb]"
+                              alt="Ballot Image"
+                              className="w-6 h-6 object-contain rounded border border-[#c0c9bb]"
                             />
                           )}
                         </div>
@@ -232,8 +256,27 @@ export default function SuperAdminCandidatesPage() {
                         </span>
                       </td>
 
-                      <td className="px-6 py-4 text-right">
-                        <ChevronRight className="w-4 h-4 text-[#717a6d] inline" />
+                      <td className="px-6 py-4 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCandidate(cand);
+                          }}
+                          className="px-3 py-1.5 bg-[#f4f4f0] border border-[#00450d] text-[#00450d] hover:bg-[#a0f399]/40 text-xs font-bold rounded-xl inline-flex items-center space-x-1"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View Profile</span>
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteCandidate(cand.id, candidateName);
+                          }}
+                          className="px-3 py-1.5 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] text-xs font-bold rounded-xl inline-flex items-center space-x-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -318,13 +361,41 @@ export default function SuperAdminCandidatesPage() {
                 </div>
               </section>
 
+              {/* Identity Details */}
+              <section className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60">
+                  <span className="text-[10px] font-bold uppercase text-[#717a6d]">Reg Number</span>
+                  <p className="font-mono font-bold text-[#00450d]">{selectedCandidate.registration_number || '—'}</p>
+                </div>
+                <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60">
+                  <span className="text-[10px] font-bold uppercase text-[#717a6d]">Father Name</span>
+                  <p className="font-bold text-[#1b1c1a]">{selectedCandidate.father_name || '—'}</p>
+                </div>
+                <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60">
+                  <span className="text-[10px] font-bold uppercase text-[#717a6d]">CNIC</span>
+                  <p className="font-mono font-bold text-[#1b1c1a]">{selectedCandidate.cnic || '—'}</p>
+                </div>
+                <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60">
+                  <span className="text-[10px] font-bold uppercase text-[#717a6d]">CGPA</span>
+                  <p className="font-bold text-[#005312]">{selectedCandidate.cgpa ?? '—'}</p>
+                </div>
+              </section>
+
               {/* Status Banner */}
               <div className="p-4 bg-[#e8f5e9] border border-[#a0f399] rounded-xl flex items-center space-x-3">
                 <CheckCircle2 className="w-5 h-5 text-[#005312]" />
                 <span className="text-xs font-extrabold text-[#005312]">
-                  Status: Approved by Department Admin
+                  Status: Approved by Admin
                 </span>
               </div>
+
+              <button
+                onClick={() => handleDeleteCandidate(selectedCandidate.id, selectedCandidate.name || selectedCandidate.full_name)}
+                className="w-full py-3 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] font-bold text-xs rounded-xl transition-colors flex items-center justify-center space-x-1.5"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete Candidate Permanently</span>
+              </button>
             </div>
           </div>
         </>

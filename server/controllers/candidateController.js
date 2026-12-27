@@ -1,5 +1,5 @@
 const db = require('../config/db');
-const path = require('path');
+const { saveMulterFile, deleteMediaByUrl } = require('../utils/mediaStorage');
 
 /**
  * Strip sensitive columns (password_hash, face_encoding) before returning candidate rows
@@ -34,10 +34,10 @@ const registerCandidate = async (req, res) => {
 
     if (req.files) {
       if (req.files.photo && req.files.photo[0]) {
-        photo_url = `/uploads/${req.files.photo[0].filename}`;
+        photo_url = await saveMulterFile(req.files.photo[0]);
       }
       if (req.files.symbol && req.files.symbol[0]) {
-        symbol_image_url = `/uploads/${req.files.symbol[0].filename}`;
+        symbol_image_url = await saveMulterFile(req.files.symbol[0]);
       }
     }
 
@@ -387,7 +387,7 @@ const updateCandidateDetails = async (req, res) => {
     let symbol_image_url = candidate.symbol_image_url;
 
     if (req.files && req.files.symbol && req.files.symbol[0]) {
-      symbol_image_url = `/uploads/${req.files.symbol[0].filename}`;
+      symbol_image_url = await saveMulterFile(req.files.symbol[0]);
     }
 
     const updated = await db.query(
@@ -538,12 +538,52 @@ const convertToVoter = async (req, res) => {
   }
 };
 
+/**
+ * Permanently delete a candidate record (Admin with can_approve_candidates or SuperAdmin)
+ */
+const deleteCandidate = async (req, res) => {
+  try {
+    const candIdNum = parseInt(req.params.candidate_id, 10);
+    if (!Number.isInteger(candIdNum) || candIdNum <= 0) {
+      return res.status(400).json({ message: 'Valid candidate ID is required.' });
+    }
+
+    const existing = await db.query(
+      'SELECT id, name, photo_url, symbol_image_url FROM candidates WHERE id = $1',
+      [candIdNum]
+    );
+    if (!existing.rows || existing.rows.length === 0) {
+      return res.status(404).json({ message: 'Candidate not found.' });
+    }
+
+    const target = existing.rows[0];
+
+    try {
+      await db.query('DELETE FROM votes WHERE candidate_id = $1', [candIdNum]);
+    } catch (e) {}
+
+    await db.query('DELETE FROM candidates WHERE id = $1', [candIdNum]);
+
+    await deleteMediaByUrl(target.photo_url);
+    await deleteMediaByUrl(target.symbol_image_url);
+
+    return res.status(200).json({
+      message: `Candidate '${target.name}' deleted permanently from database.`,
+      deleted_candidate: { id: target.id, name: target.name },
+    });
+  } catch (error) {
+    console.error('Delete candidate error:', error);
+    return res.status(500).json({ message: 'Server error deleting candidate.' });
+  }
+};
+
 module.exports = {
   registerCandidate,
   getAllCandidates,
   getCandidatesByElection,
   updateCandidateStatus,
   updateCandidateDetails,
+  deleteCandidate,
   getMyNomination,
   convertToVoter,
 };

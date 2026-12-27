@@ -135,6 +135,7 @@ export const candidateAPI = {
     }),
   updateStatus: (candidateId, status, rejection_reason) =>
     api.put(`/candidates/${candidateId}/status`, { status, rejection_reason }),
+  delete: (candidateId) => api.delete(`/candidates/${candidateId}`),
 };
 
 export const electionAPI = {

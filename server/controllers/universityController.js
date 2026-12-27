@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const { isValidRegistrationPattern, DEFAULT_REG_PATTERN } = require('../utils/validateRegistrationNumber');
+const { saveMulterFile } = require('../utils/mediaStorage');
 
 const parsePositiveInt = (val) => {
   const num = parseInt(val, 10);
@@ -35,7 +36,7 @@ const createUniversity = async (req, res) => {
   try {
     const uniName = (req.body?.university_name || req.body?.name || '').trim();
     const regPattern = (req.body?.registration_number_pattern || DEFAULT_REG_PATTERN).trim();
-    let logo_url = req.file ? `/uploads/${req.file.filename}` : null;
+    let logo_url = req.file ? await saveMulterFile(req.file) : null;
 
     if (!uniName) {
       return res.status(400).json({ message: 'University name is required.' });
@@ -77,7 +78,7 @@ const updateUniversity = async (req, res) => {
 
     const uniName = (req.body?.university_name || req.body?.name || '').trim() || null;
     const regPattern = req.body?.registration_number_pattern ? req.body.registration_number_pattern.trim() : null;
-    const logo_url = req.file ? `/uploads/${req.file.filename}` : null;
+    const logo_url = req.file ? await saveMulterFile(req.file) : null;
 
     if (regPattern && !isValidRegistrationPattern(regPattern)) {
       return res.status(400).json({

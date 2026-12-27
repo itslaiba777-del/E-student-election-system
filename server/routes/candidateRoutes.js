@@ -6,6 +6,7 @@ const {
   getCandidatesByElection,
   updateCandidateStatus,
   updateCandidateDetails,
+  deleteCandidate,
   getMyNomination,
   convertToVoter,
 } = require('../controllers/candidateController');
@@ -54,6 +55,15 @@ router.put(
   requireRole(['admin', 'superadmin']),
   requireAdminPermission('can_approve_candidates'),
   updateCandidateStatus
+);
+
+// Permanently delete candidate (Admin with can_approve_candidates or SuperAdmin)
+router.delete(
+  '/:candidate_id',
+  verifyToken,
+  requireRole(['admin', 'superadmin']),
+  requireAdminPermission('can_approve_candidates'),
+  deleteCandidate
 );
 
 module.exports = router;

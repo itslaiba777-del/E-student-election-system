@@ -171,6 +171,18 @@ const initDb = async () => {
       )
     `);
 
+    // 8. Persistent image storage (survives Render ephemeral disk restarts/redeploys)
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS stored_media (
+        id SERIAL PRIMARY KEY,
+        mime_type VARCHAR(100) NOT NULL,
+        original_name VARCHAR(255),
+        data BYTEA NOT NULL,
+        size_bytes INT NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
     console.log('✅ Database initialization, departments & election criteria verified successfully.');
   } catch (err) {
     console.warn('⚠️ Database init check warning:', err.message);

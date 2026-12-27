@@ -6,6 +6,7 @@ const {
 } = require('../utils/validateRegistrationNumber');
 const { parseFaceDescriptor } = require('../utils/faceRecognition');
 const { isValidAlphaName, isValidCNIC, isValidPkMobile } = require('../utils/inputValidators');
+const { saveBase64Image } = require('../utils/mediaStorage');
 
 const getActiveRegistrationPattern = async (universityId) => {
   try {
@@ -474,19 +475,9 @@ const registerStudent = async (req, res) => {
 
     if (base64Image && base64Image.startsWith('data:image')) {
       try {
-        const fs = require('fs');
-        const path = require('path');
-        const uploadsDir = path.join(__dirname, '../uploads/profile_pics');
-        if (!fs.existsSync(uploadsDir)) {
-          fs.mkdirSync(uploadsDir, { recursive: true });
-        }
-        const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, '');
-        const filename = `profile_${Date.now()}_${Math.floor(Math.random() * 1000)}.jpg`;
-        const filePath = path.join(uploadsDir, filename);
-        fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-        profileImageUrl = `/uploads/profile_pics/${filename}`;
+        profileImageUrl = await saveBase64Image(base64Image, `profile_${Date.now()}.jpg`);
       } catch (imgErr) {
-        console.warn('Could not save profile picture file:', imgErr);
+        console.warn('Could not save profile picture to database:', imgErr.message);
       }
     }
 

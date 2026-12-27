@@ -17,6 +17,7 @@ const academicStructureRoutes = require('./routes/academicStructureRoutes');
 const candidateRoutes = require('./routes/candidateRoutes');
 const electionRoutes = require('./routes/electionRoutes');
 const voteRoutes = require('./routes/voteRoutes');
+const mediaRoutes = require('./routes/mediaRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -42,6 +43,7 @@ app.use('/api/academic-structure', academicStructureRoutes);
 app.use('/api/candidates', candidateRoutes);
 app.use('/api/elections', electionRoutes);
 app.use('/api/votes', voteRoutes);
+app.use('/api/media', mediaRoutes);
 
 // Root landing endpoint
 app.get('/', (req, res) => {

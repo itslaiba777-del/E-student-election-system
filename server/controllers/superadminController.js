@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
 const { isValidRegistrationPattern } = require('../utils/validateRegistrationNumber');
+const { saveMulterFile } = require('../utils/mediaStorage');
 
 const parsePositiveInt = (val) => {
   const num = parseInt(val, 10);
@@ -295,7 +296,7 @@ const updateSystemSettings = async (req, res) => {
 
     let logo_url = null;
     if (req.file) {
-      logo_url = `/uploads/${req.file.filename}`;
+      logo_url = await saveMulterFile(req.file);
     }
 
     const check = await db.query('SELECT id FROM system_settings ORDER BY id ASC LIMIT 1');
@@ -403,7 +404,9 @@ const getAllStudents = async (req, res) => {
 const getApprovedCandidates = async (req, res) => {
   try {
     const result = await db.query(
-      `SELECT c.id, c.name, c.party, c.manifesto, c.photo_url, c.symbol_image_url, c.status, c.created_at,
+      `SELECT c.id, c.name, c.father_name, c.cnic, c.registration_number, c.mobile_number, c.email,
+              c.cgpa, c.party, c.slogan, c.motto, c.bio, c.manifesto, c.experience,
+              c.photo_url, c.symbol_image_url, c.status, c.created_at,
               e.title as election_title, e.position_title, d.department_name
        FROM candidates c
        JOIN elections e ON c.election_id = e.id

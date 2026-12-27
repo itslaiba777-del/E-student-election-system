@@ -586,12 +586,31 @@ export default function AdminDashboardPage() {
       if (newStatus === 'rejected') {
         alert(res.data?.message || 'Candidate application rejected. Student has been automatically converted to a regular Voter!');
       } else {
-        alert(res.data?.message || 'Candidate application approved! Candidate can now contest in the election.');
+        alert(res.data?.message || 'Candidate application approved! Candidate has moved to Approved Candidates.');
       }
     } catch (e) {
       console.warn('Candidate status update error:', e);
       const errMsg = e.response?.data?.message || 'Error updating candidate status.';
       alert(`⚠️ ${errMsg}`);
+    }
+  };
+
+  // Permanently delete candidate from database
+  const handleDeleteCandidate = async (candidateId, candidateName) => {
+    if (!confirm(`Are you sure you want to permanently delete candidate '${candidateName || 'this candidate'}' from the database?`)) {
+      return;
+    }
+    try {
+      const token = localStorage.getItem('token');
+      const res = await axios.delete(`${API_BASE_URL}/candidates/${candidateId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setCandidates((prev) => prev.filter((c) => c.id !== candidateId));
+      setSelectedCandidateModal((prev) => (prev && prev.id === candidateId ? null : prev));
+      alert(res.data?.message || 'Candidate deleted successfully.');
+    } catch (e) {
+      console.warn('Delete candidate error:', e);
+      alert(`❌ ${e.response?.data?.message || 'Failed to delete candidate from database.'}`);
     }
   };
 
@@ -726,7 +745,19 @@ export default function AdminDashboardPage() {
               }`}
             >
               <UserCheck className="w-4 h-4 text-[#00450d]" />
-              <span>Candidate Applications ({candidates.length})</span>
+              <span>Candidate Applications ({candidates.filter((c) => c.status !== 'approved').length})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('approved-candidates')}
+              className={`w-full flex items-center space-x-3 px-4 py-3 rounded-xl font-bold text-xs transition-colors ${
+                activeTab === 'approved-candidates'
+                  ? 'bg-[#a0f399] text-[#217128] shadow-xs'
+                  : 'text-[#41493e] hover:bg-[#e3e2df]'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 text-[#00450d]" />
+              <span>Approved Candidates ({candidates.filter((c) => c.status === 'approved').length})</span>
             </button>
 
             <button
@@ -768,6 +799,8 @@ export default function AdminDashboardPage() {
                 ? 'Create Election & Set Deadlines'
                 : activeTab === 'candidates'
                 ? 'Candidate Applications Approval'
+                : activeTab === 'approved-candidates'
+                ? 'Approved Candidates'
                 : 'Registered Student Voters'}
             </h1>
             <p className="text-xs text-[#717a6d] mt-1">
@@ -1412,67 +1445,204 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#c0c9bb]">
-                    {candidates.map((cand) => {
-                      const parentElec = elections.find((e) => e.id === cand.election_id);
-                      const totalSeats = parentElec ? (parentElec.total_seats || 20) : 20;
+                    {candidates.filter((c) => c.status !== 'approved').length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-6 py-10 text-center text-xs text-[#717a6d] font-medium">
+                          No pending candidate applications. Approved candidates appear in the Approved Candidates tab.
+                        </td>
+                      </tr>
+                    ) : (
+                      candidates
+                        .filter((c) => c.status !== 'approved')
+                        .map((cand) => {
+                          const parentElec = elections.find((e) => e.id === cand.election_id);
+                          const totalSeats = parentElec ? (parentElec.total_seats || 20) : 20;
 
-                      return (
-                        <tr key={cand.id} className="hover:bg-[#f4f4f0] transition-colors">
-                          <td className="px-6 py-4">
-                            <p className="text-xs font-bold text-[#1b1c1a]">{cand.name}</p>
-                            <p className="text-[11px] text-[#717a6d]">{cand.department_name || '—'}</p>
-                          </td>
-                          <td className="px-6 py-4">
-                            <p className="text-xs font-semibold text-[#00450d]">{cand.party || 'Not submitted'}</p>
-                            <p className="text-[11px] text-[#717a6d] truncate max-w-xs">{cand.manifesto || 'Details not submitted yet'}</p>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="px-2.5 py-1 bg-[#a0f399] text-[#005312] rounded-md font-bold text-xs inline-block">
-                              {cand.position_title || 'President'}
-                            </span>
-                            <span className="text-[10px] font-mono text-[#717a6d] block mt-1 font-bold">
-                              🪑 Max Quota: {totalSeats} Seats
-                            </span>
-                          </td>
-                          <td className="px-6 py-4">
-                            {cand.status === 'approved' ? (
+                          return (
+                            <tr key={cand.id} className="hover:bg-[#f4f4f0] transition-colors">
+                              <td className="px-6 py-4">
+                                <div className="flex items-center space-x-3">
+                                  {cand.photo_url ? (
+                                    <img
+                                      src={resolveMediaUrl(cand.photo_url)}
+                                      alt={cand.name}
+                                      className="w-9 h-9 rounded-full object-cover border border-[#c0c9bb] shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="w-9 h-9 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                      {(cand.name || 'C').charAt(0)}
+                                    </div>
+                                  )}
+                                  <div>
+                                    <p className="text-xs font-bold text-[#1b1c1a]">{cand.name}</p>
+                                    <p className="text-[11px] text-[#717a6d]">{cand.department_name || '—'}</p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="px-6 py-4">
+                                <p className="text-xs font-semibold text-[#00450d]">{cand.party || 'Not submitted'}</p>
+                                <p className="text-[11px] text-[#717a6d] truncate max-w-xs">{cand.manifesto || 'Details not submitted yet'}</p>
+                              </td>
+                              <td className="px-6 py-4">
+                                <span className="px-2.5 py-1 bg-[#a0f399] text-[#005312] rounded-md font-bold text-xs inline-block">
+                                  {cand.position_title || 'President'}
+                                </span>
+                                <span className="text-[10px] font-mono text-[#717a6d] block mt-1 font-bold">
+                                  🪑 Max Quota: {totalSeats} Seats
+                                </span>
+                              </td>
+                              <td className="px-6 py-4">
+                                {cand.status === 'rejected' ? (
+                                  <span className="px-3 py-1 bg-[#ffdad6] text-[#ba1a1a] rounded-full text-[10px] font-extrabold uppercase">
+                                    REJECTED (VOTER)
+                                  </span>
+                                ) : cand.status === 'reupload_requested' ? (
+                                  <span className="px-3 py-1 bg-[#ffdcc8] text-[#8a3b00] rounded-full text-[10px] font-extrabold uppercase">
+                                    RE-UPLOAD
+                                  </span>
+                                ) : (
+                                  <span className="px-3 py-1 bg-[#fff8e1] text-[#b78103] rounded-full text-[10px] font-extrabold uppercase">
+                                    PENDING
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 text-right space-x-2">
+                                <button
+                                  onClick={() => setSelectedCandidateModal(cand)}
+                                  className="px-3 py-1.5 bg-[#f4f4f0] border border-[#00450d] text-[#00450d] hover:bg-[#a0f399]/40 text-xs font-bold rounded-xl inline-flex items-center space-x-1"
+                                >
+                                  <Eye className="w-3.5 h-3.5 text-[#00450d]" />
+                                  <span>View Details</span>
+                                </button>
+                                <button
+                                  onClick={() => handleUpdateCandidateStatus(cand.id, 'approved')}
+                                  className="px-3 py-1.5 bg-[#00450d] hover:bg-[#006017] text-white text-xs font-bold rounded-xl shadow-xs"
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  onClick={() => handleUpdateCandidateStatus(cand.id, 'rejected')}
+                                  className="px-3 py-1.5 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] text-xs font-bold rounded-xl"
+                                >
+                                  Reject & Convert to Voter
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3B: APPROVED CANDIDATES */}
+        {activeTab === 'approved-candidates' && (
+          <div className="space-y-6">
+            <div className="p-5 bg-[#e8f5e9] border border-[#a0f399] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center space-x-3">
+                <div className="w-12 h-12 rounded-2xl bg-[#00450d] text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-[#00450d]">Approved Candidates</h2>
+                  <p className="text-xs text-[#41493e]">
+                    Official roster of approved candidates. View profile details or remove a candidate permanently from the database.
+                  </p>
+                </div>
+              </div>
+              <span className="px-3.5 py-1.5 bg-[#00450d] text-white text-xs font-extrabold rounded-full shrink-0">
+                {candidates.filter((c) => c.status === 'approved').length} Approved
+              </span>
+            </div>
+
+            <div className="bg-white border border-[#c0c9bb] rounded-2xl overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-[#f4f4f0] border-b border-[#c0c9bb] text-[11px] font-bold text-[#717a6d] uppercase tracking-wider">
+                    <tr>
+                      <th className="px-6 py-3.5">Candidate</th>
+                      <th className="px-6 py-3.5">Party & Ballot Image</th>
+                      <th className="px-6 py-3.5">Election & Seat</th>
+                      <th className="px-6 py-3.5">Status</th>
+                      <th className="px-6 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#c0c9bb]">
+                    {candidates.filter((c) => c.status === 'approved').length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-6 py-10 text-center text-xs text-[#717a6d] font-medium">
+                          No approved candidates yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      candidates
+                        .filter((c) => c.status === 'approved')
+                        .map((cand) => (
+                          <tr key={cand.id} className="hover:bg-[#f4f4f0] transition-colors">
+                            <td className="px-6 py-4">
+                              <div className="flex items-center space-x-3">
+                                {cand.photo_url ? (
+                                  <img
+                                    src={resolveMediaUrl(cand.photo_url)}
+                                    alt={cand.name}
+                                    className="w-10 h-10 rounded-full object-cover border border-[#00450d] shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-full bg-[#00450d] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                    {(cand.name || 'C').charAt(0)}
+                                  </div>
+                                )}
+                                <div>
+                                  <p className="text-xs font-bold text-[#1b1c1a]">{cand.name}</p>
+                                  <p className="text-[11px] text-[#717a6d]">{cand.department_name || '—'}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex items-center space-x-2">
+                                <span className="text-xs font-semibold text-[#00450d]">{cand.party || 'Not submitted'}</span>
+                                {cand.symbol_image_url && (
+                                  <img
+                                    src={resolveMediaUrl(cand.symbol_image_url)}
+                                    alt="Ballot Image"
+                                    className="w-7 h-7 object-contain rounded border border-[#c0c9bb] bg-white p-0.5"
+                                  />
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <p className="text-xs font-bold text-[#1b1c1a]">{cand.election_title || '—'}</p>
+                              <span className="px-2 py-0.5 bg-[#a0f399] text-[#005312] rounded font-bold text-[10px] inline-block mt-0.5">
+                                {cand.position_title || '—'}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4">
                               <span className="px-3 py-1 bg-[#a0f399] text-[#005312] rounded-full text-[10px] font-extrabold uppercase">
                                 APPROVED
                               </span>
-                            ) : cand.status === 'rejected' ? (
-                              <span className="px-3 py-1 bg-[#ffdad6] text-[#ba1a1a] rounded-full text-[10px] font-extrabold uppercase">
-                                REJECTED (VOTER)
-                              </span>
-                            ) : (
-                              <span className="px-3 py-1 bg-[#fff8e1] text-[#b78103] rounded-full text-[10px] font-extrabold uppercase">
-                                PENDING
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 text-right space-x-2">
-                            <button
-                              onClick={() => setSelectedCandidateModal(cand)}
-                              className="px-3 py-1.5 bg-[#f4f4f0] border border-[#00450d] text-[#00450d] hover:bg-[#a0f399]/40 text-xs font-bold rounded-xl inline-flex items-center space-x-1"
-                            >
-                              <Eye className="w-3.5 h-3.5 text-[#00450d]" />
-                              <span>View Details</span>
-                            </button>
-                            <button
-                              onClick={() => handleUpdateCandidateStatus(cand.id, 'approved')}
-                              className="px-3 py-1.5 bg-[#00450d] hover:bg-[#006017] text-white text-xs font-bold rounded-xl shadow-xs"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              onClick={() => handleUpdateCandidateStatus(cand.id, 'rejected')}
-                              className="px-3 py-1.5 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] text-xs font-bold rounded-xl"
-                            >
-                              Reject & Convert to Voter
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                            </td>
+                            <td className="px-6 py-4 text-right space-x-2 whitespace-nowrap">
+                              <button
+                                onClick={() => setSelectedCandidateModal(cand)}
+                                className="px-3 py-1.5 bg-[#f4f4f0] border border-[#00450d] text-[#00450d] hover:bg-[#a0f399]/40 text-xs font-bold rounded-xl inline-flex items-center space-x-1"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-[#00450d]" />
+                                <span>View Profile</span>
+                              </button>
+                              <button
+                                onClick={() => handleDeleteCandidate(cand.id, cand.name)}
+                                className="px-3 py-1.5 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] text-xs font-bold rounded-xl inline-flex items-center space-x-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -2333,27 +2503,49 @@ export default function AdminDashboardPage() {
 
             {/* Action Buttons */}
             <div className="flex items-center space-x-3 pt-2 border-t border-[#c0c9bb]">
-              <button
-                type="button"
-                onClick={() => {
-                  handleUpdateCandidateStatus(selectedCandidateModal.id, 'rejected');
-                  setSelectedCandidateModal(null);
-                }}
-                className="flex-1 py-3 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] font-bold text-xs rounded-xl transition-colors"
-              >
-                Reject & Convert to Voter
-              </button>
+              {selectedCandidateModal.status === 'approved' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCandidate(selectedCandidateModal.id, selectedCandidateModal.name)}
+                    className="flex-1 py-3 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] font-bold text-xs rounded-xl transition-colors inline-flex items-center justify-center space-x-1.5"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Delete Candidate</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCandidateModal(null)}
+                    className="flex-1 py-3 bg-[#00450d] hover:bg-[#006017] text-white font-bold text-xs rounded-xl shadow-md transition-colors"
+                  >
+                    Close
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleUpdateCandidateStatus(selectedCandidateModal.id, 'rejected');
+                      setSelectedCandidateModal(null);
+                    }}
+                    className="flex-1 py-3 border border-[#ba1a1a] text-[#ba1a1a] hover:bg-[#ffdad6] font-bold text-xs rounded-xl transition-colors"
+                  >
+                    Reject & Convert to Voter
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  handleUpdateCandidateStatus(selectedCandidateModal.id, 'approved');
-                  setSelectedCandidateModal(null);
-                }}
-                className="flex-1 py-3 bg-[#00450d] hover:bg-[#006017] text-white font-bold text-xs rounded-xl shadow-md transition-colors"
-              >
-                Approve Application
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleUpdateCandidateStatus(selectedCandidateModal.id, 'approved');
+                      setSelectedCandidateModal(null);
+                    }}
+                    className="flex-1 py-3 bg-[#00450d] hover:bg-[#006017] text-white font-bold text-xs rounded-xl shadow-md transition-colors"
+                  >
+                    Approve Application
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

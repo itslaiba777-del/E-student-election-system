@@ -1,12 +1,5 @@
-const crypto = require('crypto');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
-
-const uploadsDir = path.join(__dirname, '../uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
 
 const MIME_TO_EXT = {
   'image/jpeg': '.jpg',
@@ -17,16 +10,9 @@ const MIME_TO_EXT = {
 
 const ALLOWED_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req, file, cb) => {
-    const safeField = String(file.fieldname || 'file').replace(/[^a-zA-Z0-9_-]/g, '');
-    const ext = MIME_TO_EXT[file.mimetype] || path.extname(file.originalname).toLowerCase();
-    cb(null, `${safeField}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
-  },
-});
+// Use memoryStorage so uploads are persisted directly into PostgreSQL stored_media
+// instead of Render's ephemeral local filesystem.
+const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
   const ext = path.extname(file.originalname || '').toLowerCase();
