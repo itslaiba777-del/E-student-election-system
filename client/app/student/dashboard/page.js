@@ -523,7 +523,7 @@ export default function StudentDashboardPage() {
                         <div className="flex-1">
                           <h4 className="text-sm font-extrabold text-[#1b1c1a]">{cand.name}</h4>
                           <span className="text-[10px] font-extrabold text-[#005312] bg-[#a0f399] px-2.5 py-0.5 rounded-full inline-block mt-0.5">
-                            {cand.party || 'Independent'}
+                            {cand.party || 'No party specified'}
                           </span>
                         </div>
 

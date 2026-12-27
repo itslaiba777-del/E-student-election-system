@@ -344,8 +344,8 @@ export default function AdminStudentVerificationPage() {
                         <p className="text-[11px] text-[#717a6d]">{stud.cnic}</p>
                       </td>
                       <td className="px-6 py-4 text-xs font-semibold text-[#41493e]">
-                        <p className="font-bold text-[#1b1c1a]">{stud.department_name || 'Computer Science'}</p>
-                        <p className="text-[10px] text-[#717a6d]">{stud.program_name || 'BS Computer Science'}</p>
+                        <p className="font-bold text-[#1b1c1a]">{stud.department_name || '—'}</p>
+                        <p className="text-[10px] text-[#717a6d]">{stud.program_name || '—'}</p>
                       </td>
                       <td className="px-6 py-4">
                         <span

@@ -98,10 +98,38 @@ export default function CandidateProfilePage() {
                 <span>Candidate Profile & Digital ID</span>
               </span>
 
-              <span className="px-3 py-1 bg-[#a0f399] text-[#005312] text-[10px] font-extrabold rounded-full uppercase tracking-wider flex items-center space-x-1">
-                <CheckCircle2 className="w-3 h-3" />
-                <span>{nomination?.status ? nomination.status.toUpperCase() : loading ? 'LOADING...' : 'NO NOMINATION'}</span>
-              </span>
+              {(() => {
+                const hasDetails = Boolean(
+                  nomination?.party?.trim() &&
+                  nomination?.slogan?.trim() &&
+                  nomination?.motto?.trim() &&
+                  nomination?.bio?.trim() &&
+                  nomination?.manifesto?.trim()
+                );
+                const badgeClass =
+                  nomination?.status === 'approved'
+                    ? 'bg-[#a0f399] text-[#005312]'
+                    : nomination?.status === 'rejected'
+                    ? 'bg-[#ffdad6] text-[#ba1a1a]'
+                    : nomination?.status === 'pending' && !hasDetails
+                    ? 'bg-[#ffe0b2] text-[#6c3a00]'
+                    : 'bg-[#fff3cd] text-[#856404]';
+                const badgeLabel = loading
+                  ? 'LOADING...'
+                  : !nomination?.status
+                  ? 'NO NOMINATION'
+                  : nomination.status === 'pending' && !hasDetails
+                  ? 'DETAILS NOT SUBMITTED'
+                  : nomination.status === 'reupload_requested'
+                  ? 'RE-UPLOAD REQUESTED'
+                  : nomination.status.toUpperCase();
+                return (
+                  <span className={`px-3 py-1 text-[10px] font-extrabold rounded-full uppercase tracking-wider flex items-center space-x-1 ${badgeClass}`}>
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>{badgeLabel}</span>
+                  </span>
+                );
+              })()}
             </div>
 
             <h1 className="text-2xl md:text-3xl font-extrabold text-[#1b1c1a] mt-2">

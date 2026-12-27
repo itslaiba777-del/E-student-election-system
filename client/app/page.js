@@ -88,9 +88,9 @@ export default function UnifiedAuthHub() {
     semester: '',
     cgpa: '',
     password: '',
-    // Candidate extra fields
+    // Candidate extra fields (left blank — filled by candidate in their profile after registration)
     party_name: '',
-    symbol_url: 'https://images.unsplash.com/photo-1540910419892-4a36d2c3266c?w=150',
+    symbol_url: '',
     manifesto: '',
   });
 

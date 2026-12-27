@@ -28,7 +28,7 @@ import {
   Trash2,
 } from 'lucide-react';
 
-import { API_BASE_URL, SERVER_BASE_URL } from '../../../lib/api';
+import { API_BASE_URL, SERVER_BASE_URL, resolveMediaUrl } from '../../../lib/api';
 import LiveTurnoutGraph from '../../../components/LiveTurnoutGraph';
 import { convertScheduleFieldsToIso, isoToLocalInput, localInputToIso } from '../../../lib/dateTime';
 
@@ -1420,11 +1420,11 @@ export default function AdminDashboardPage() {
                         <tr key={cand.id} className="hover:bg-[#f4f4f0] transition-colors">
                           <td className="px-6 py-4">
                             <p className="text-xs font-bold text-[#1b1c1a]">{cand.name}</p>
-                            <p className="text-[11px] text-[#717a6d]">{cand.department_name || 'Computer Science'}</p>
+                            <p className="text-[11px] text-[#717a6d]">{cand.department_name || '—'}</p>
                           </td>
                           <td className="px-6 py-4">
-                            <p className="text-xs font-semibold text-[#00450d]">{cand.party || 'Independent'}</p>
-                            <p className="text-[11px] text-[#717a6d] truncate max-w-xs">{cand.manifesto}</p>
+                            <p className="text-xs font-semibold text-[#00450d]">{cand.party || 'Not submitted'}</p>
+                            <p className="text-[11px] text-[#717a6d] truncate max-w-xs">{cand.manifesto || 'Details not submitted yet'}</p>
                           </td>
                           <td className="px-6 py-4">
                             <span className="px-2.5 py-1 bg-[#a0f399] text-[#005312] rounded-md font-bold text-xs inline-block">
@@ -1506,7 +1506,7 @@ export default function AdminDashboardPage() {
                           <p className="text-[11px] text-[#717a6d]">{stud.cnic}</p>
                         </td>
                         <td className="px-6 py-4 text-xs font-semibold text-[#41493e]">
-                          {stud.department_name || 'Computer Science'}
+                          {stud.department_name || '—'}
                         </td>
                         <td className="px-6 py-4">
                           <span className="px-3 py-1 bg-[#a0f399] text-[#005312] rounded-full text-[10px] font-extrabold uppercase">
@@ -2204,7 +2204,7 @@ export default function AdminDashboardPage() {
                 <div className="relative shrink-0">
                   {selectedCandidateModal.photo_url ? (
                     <img
-                      src={selectedCandidateModal.photo_url}
+                      src={resolveMediaUrl(selectedCandidateModal.photo_url)}
                       alt={selectedCandidateModal.name}
                       className="w-20 h-20 rounded-2xl object-cover border-2 border-[#00450d] shadow-sm"
                     />
@@ -2214,39 +2214,39 @@ export default function AdminDashboardPage() {
                     </div>
                   )}
                   <span className="absolute -bottom-2 -right-1 bg-[#a0f399] text-[#005312] text-[9px] font-black px-1.5 py-0.5 rounded border border-[#00450d]">
-                    LIVE CAPTURED
+                    {selectedCandidateModal.photo_url ? 'UPLOADED' : 'NO PHOTO'}
                   </span>
                 </div>
 
                 <div className="space-y-0.5">
                   <span className="text-[10px] font-black text-[#005312] bg-[#a0f399] px-2 py-0.5 rounded-full inline-block">
-                    {selectedCandidateModal.party || 'Independent Candidate'}
+                    {selectedCandidateModal.party || 'Not submitted'}
                   </span>
                   <h4 className="text-lg font-black text-[#1b1c1a]">{selectedCandidateModal.name}</h4>
                   <p className="text-xs text-[#41493e]">
-                    Father's Name: <strong className="text-[#1b1c1a]">{selectedCandidateModal.father_name || 'Muhammad Aslam Khan'}</strong>
+                    Father's Name: <strong className="text-[#1b1c1a]">{selectedCandidateModal.father_name || 'Not provided'}</strong>
                   </p>
                   <p className="text-xs text-[#717a6d]">
-                    Email: <span className="font-semibold text-[#00450d]">{selectedCandidateModal.email || 'candidate@student.edu.pk'}</span>
+                    Email: <span className="font-semibold text-[#00450d]">{selectedCandidateModal.email || 'Not provided'}</span>
                   </p>
                 </div>
               </div>
 
-              {/* Election Symbol Image & Symbol Name */}
+              {/* Election Symbol Image */}
               <div className="flex flex-col items-center justify-center p-3 bg-white border border-[#c0c9bb] rounded-xl shrink-0 min-w-[110px]">
                 {selectedCandidateModal.symbol_image_url ? (
                   <img
-                    src={selectedCandidateModal.symbol_image_url}
+                    src={resolveMediaUrl(selectedCandidateModal.symbol_image_url)}
                     alt="Symbol"
                     className="w-14 h-14 object-contain rounded-lg p-1"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-lg bg-[#f4f4f0] text-[#00450d] font-bold text-xs flex items-center justify-center border">
-                    Mark
+                  <div className="w-12 h-12 rounded-lg bg-[#f4f4f0] text-[#717a6d] font-bold text-[10px] flex items-center justify-center border">
+                    No Mark
                   </div>
                 )}
                 <span className="text-[10px] font-extrabold text-[#00450d] mt-1 text-center">
-                  {selectedCandidateModal.symbol_name || 'Eagle Mark (Shaheen)'}
+                  {selectedCandidateModal.symbol_image_url ? 'Uploaded Symbol' : 'Not uploaded'}
                 </span>
                 <span className="text-[9px] text-[#717a6d] font-bold uppercase">Election Mark</span>
               </div>
@@ -2257,29 +2257,30 @@ export default function AdminDashboardPage() {
               <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60 space-y-0.5">
                 <span className="text-[10px] font-bold uppercase text-[#717a6d]">Reg Number</span>
                 <p className="font-mono font-extrabold text-[#00450d]">
-                  {selectedCandidateModal.registration_number || 'SP22-BSE-019'}
+                  {selectedCandidateModal.registration_number || '—'}
                 </p>
               </div>
 
               <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60 space-y-0.5">
                 <span className="text-[10px] font-bold uppercase text-[#717a6d]">CNIC Number</span>
                 <p className="font-mono font-extrabold text-[#1b1c1a]">
-                  {selectedCandidateModal.cnic || '35202-7654321-2'}
+                  {selectedCandidateModal.cnic || '—'}
                 </p>
               </div>
 
               <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60 space-y-0.5">
                 <span className="text-[10px] font-bold uppercase text-[#717a6d]">Contesting Seat</span>
                 <p className="font-bold text-[#00450d]">
-                  {selectedCandidateModal.position_title || 'President'}
+                  {selectedCandidateModal.position_title || '—'}
                 </p>
               </div>
 
               <div className="p-3 bg-[#f4f4f0] rounded-xl border border-[#c0c9bb]/60 space-y-0.5">
                 <span className="text-[10px] font-bold uppercase text-[#717a6d]">Academic CGPA</span>
-                <p className="font-extrabold text-[#005312] flex items-center space-x-1">
-                  <span>{selectedCandidateModal.cgpa || '3.72 CGPA'}</span>
-                  <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1 rounded font-bold">Passed ✅</span>
+                <p className="font-extrabold text-[#005312]">
+                  {selectedCandidateModal.cgpa !== null && selectedCandidateModal.cgpa !== undefined && selectedCandidateModal.cgpa !== ''
+                    ? `${selectedCandidateModal.cgpa} CGPA`
+                    : '—'}
                 </p>
               </div>
             </div>
@@ -2288,23 +2289,39 @@ export default function AdminDashboardPage() {
             <div className="space-y-1">
               <label className="text-xs font-black text-[#00450d] uppercase tracking-wider">Campaign Slogan</label>
               <div className="p-3 bg-[#faf9f5] border border-[#c0c9bb] rounded-xl text-xs font-bold text-[#1b1c1a] italic">
-                "{selectedCandidateModal.slogan || selectedCandidateModal.manifesto || 'Empowering Student Voices & Smart Campus Facilities'}"
+                {selectedCandidateModal.slogan ? `"${selectedCandidateModal.slogan}"` : 'Not submitted yet'}
               </div>
             </div>
 
-            {/* Candidate Aim & Mission */}
-            <div className="space-y-1">
-              <label className="text-xs font-black text-[#00450d] uppercase tracking-wider">Aim & Mission Statement</label>
-              <div className="p-3 bg-[#f4f4f0] border border-[#c0c9bb] rounded-xl text-xs text-[#41493e] leading-relaxed">
-                {selectedCandidateModal.aim_and_mission || 'To modernize university labs, expand digital research access, and establish transparent student representation.'}
+            {/* Party Motto & Short Bio */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-black text-[#00450d] uppercase tracking-wider">Party Motto</label>
+                <div className="p-3 bg-[#f4f4f0] border border-[#c0c9bb] rounded-xl text-xs text-[#41493e] leading-relaxed">
+                  {selectedCandidateModal.motto || 'Not submitted yet'}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-black text-[#00450d] uppercase tracking-wider">Short Bio</label>
+                <div className="p-3 bg-[#f4f4f0] border border-[#c0c9bb] rounded-xl text-xs text-[#41493e] leading-relaxed">
+                  {selectedCandidateModal.bio || 'Not submitted yet'}
+                </div>
               </div>
             </div>
 
-            {/* Post-Election Action Plan (Jeetna ke baad kya karega) */}
+            {/* Manifesto */}
             <div className="space-y-1">
-              <label className="text-xs font-black text-[#ba1a1a] uppercase tracking-wider">Post-Election Action Plan (Jeetne Ke Baad Ke Iqdamaat)</label>
-              <div className="p-3 bg-[#fff8f6] border border-[#ffdad6] rounded-xl text-xs text-[#1b1c1a] font-semibold space-y-1 whitespace-pre-line">
-                {selectedCandidateModal.post_election_plan || '1. 24/7 Library & AI Computer Lab Access\n2. Subsidized campus shuttle service & transportation fare relief\n3. Direct student helpline & monthly open student-admin townhalls'}
+              <label className="text-xs font-black text-[#00450d] uppercase tracking-wider">Manifesto</label>
+              <div className="p-3 bg-[#f4f4f0] border border-[#c0c9bb] rounded-xl text-xs text-[#41493e] leading-relaxed whitespace-pre-line">
+                {selectedCandidateModal.manifesto || 'Not submitted yet'}
+              </div>
+            </div>
+
+            {/* Past Experience / Achievements */}
+            <div className="space-y-1">
+              <label className="text-xs font-black text-[#00450d] uppercase tracking-wider">Experience / Achievements</label>
+              <div className="p-3 bg-[#faf9f5] border border-[#c0c9bb] rounded-xl text-xs text-[#41493e] leading-relaxed whitespace-pre-line">
+                {selectedCandidateModal.experience || 'Not provided'}
               </div>
             </div>
 

@@ -459,7 +459,7 @@ export default function AdminResultsPage() {
                             <div className="col-span-3 flex items-center space-x-2">
                               <Star className="w-4 h-4 text-[#00450d]" />
                               <span className="text-xs font-semibold text-[#1b1c1a]">
-                                {cand.party || 'Independent'}
+                                {cand.party || 'No party specified'}
                               </span>
                             </div>
                             <div className="col-span-3 text-right space-y-1">

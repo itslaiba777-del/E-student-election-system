@@ -203,17 +203,36 @@ export default function StudentProfilePage() {
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#acf4a4]">
                     Candidate Details
                   </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                  {(() => {
+                    const hasDetails = Boolean(
+                      nomination.party?.trim() &&
+                      nomination.slogan?.trim() &&
+                      nomination.motto?.trim() &&
+                      nomination.bio?.trim() &&
+                      nomination.manifesto?.trim()
+                    );
+                    const label =
                       nomination.status === 'approved'
-                        ? 'bg-[#a0f399] text-[#005312]'
-                        : 'bg-[#ffdcc8] text-[#341100]'
-                    }`}
-                  >
-                    {nomination.status === 'approved' ? 'Approved Candidate' : 'Waiting for Approval'}
-                  </span>
+                        ? 'Approved Candidate'
+                        : nomination.status === 'reupload_requested'
+                        ? 'Re-upload Requested'
+                        : hasDetails
+                        ? 'Waiting for Approval'
+                        : 'Details Not Submitted';
+                    return (
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                          nomination.status === 'approved'
+                            ? 'bg-[#a0f399] text-[#005312]'
+                            : 'bg-[#ffdcc8] text-[#341100]'
+                        }`}
+                      >
+                        {label}
+                      </span>
+                    );
+                  })()}
                 </div>
-                <h3 className="text-base font-bold">{nomination.party || 'Independent Candidate'}</h3>
+                <h3 className="text-base font-bold">{nomination.party || 'Not submitted yet'}</h3>
                 
                 {nomination.slogan && (
                   <p className="text-xs text-[#acf4a4] font-medium italic">"{nomination.slogan}"</p>

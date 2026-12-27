@@ -189,8 +189,8 @@ const getAllCandidates = async (req, res) => {
       id: row.id,
       full_name: row.name || row.full_name || 'Candidate',
       student_id: row.registration_number || row.student_id || `ST-${row.id}`,
-      party_name: row.party || row.party_name || 'Independent',
-      party: row.party || row.party_name || 'Independent',
+      party_name: row.party || row.party_name || null,
+      party: row.party || row.party_name || null,
       slogan: row.slogan || '',
       motto: row.motto || '',
       bio: row.bio || '',
@@ -342,25 +342,7 @@ const updateCandidateDetails = async (req, res) => {
     const { candidate_id } = req.params;
     const { party, slogan, motto, manifesto, bio, experience } = req.body;
 
-    let candResult = await db.query('SELECT * FROM candidates WHERE id = $1', [candidate_id]);
-    
-    // If not found by candidate_id, lookup by student user name
-    if (candResult.rows.length === 0) {
-      const studentId = req.user?.id;
-      if (studentId) {
-        const stRes = await db.query('SELECT full_name, faculty_id, department_id, program_id FROM voters WHERE id = $1', [studentId]);
-        if (stRes.rows && stRes.rows.length > 0) {
-          const st = stRes.rows[0];
-          // Create nomination row if missing
-          const ins = await db.query(
-            `INSERT INTO candidates (name, party, slogan, motto, manifesto, bio, experience, faculty_id, department_id, program_id, election_id, status)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1, 'pending') RETURNING *`,
-            [st.full_name, party || 'Independent', slogan || '', motto || '', manifesto || '', bio || '', experience || '', st.faculty_id || 1, st.department_id || 1, st.program_id || null]
-          );
-          candResult = ins;
-        }
-      }
-    }
+    const candResult = await db.query('SELECT * FROM candidates WHERE id = $1', [candidate_id]);
 
     if (candResult.rows.length === 0) {
       return res.status(404).json({ message: 'Candidate nomination record not found.' });
@@ -379,6 +361,27 @@ const updateCandidateDetails = async (req, res) => {
 
     if (!isPrivileged && !isOwner) {
       return res.status(403).json({ message: 'Forbidden. You can only update your own candidate nomination.' });
+    }
+
+    // Lock enforcement: prevent candidates from modifying details after decision or full submission
+    const hasSubmittedDetails = Boolean(
+      candidate.party && candidate.party.trim() &&
+      candidate.slogan && candidate.slogan.trim() &&
+      candidate.motto && candidate.motto.trim() &&
+      candidate.bio && candidate.bio.trim() &&
+      candidate.manifesto && candidate.manifesto.trim()
+    );
+    if (!isPrivileged) {
+      if (candidate.status === 'approved' || candidate.status === 'rejected') {
+        return res.status(403).json({
+          message: `Nomination is locked because your application is already ${candidate.status}.`,
+        });
+      }
+      if (candidate.status === 'pending' && hasSubmittedDetails) {
+        return res.status(403).json({
+          message: 'Candidate details are already submitted and locked pending Admin review.',
+        });
+      }
     }
 
     let photo_url = candidate.photo_url;

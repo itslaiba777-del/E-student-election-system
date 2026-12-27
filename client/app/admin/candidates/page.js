@@ -533,7 +533,7 @@ export default function AdminCandidatesPage() {
 
                 <div className="flex items-center space-x-2 pt-1">
                   <span className="px-3 py-1 bg-[#a3f69c] text-[#005312] text-xs font-bold rounded-full">
-                    {selectedCandidate.party || selectedCandidate.party_name || 'Independent'}
+                    {selectedCandidate.party || selectedCandidate.party_name || 'Not submitted'}
                   </span>
                   
                   {selectedCandidate.symbol_image_url && (

@@ -405,7 +405,7 @@ const getElectionResults = async (req, res) => {
         .map((c) => ({
           candidate_id: c.id,
           candidate_name: c.name || c.full_name || 'Candidate',
-          party: c.party || 'Independent',
+          party: c.party || null,
           symbol_image_url: c.symbol_image_url || null,
           photo_url: c.photo_url || null,
           department_name: c.department_name || '',
@@ -428,7 +428,7 @@ const getElectionResults = async (req, res) => {
         candidate_id: row.candidate_id,
         candidate_name: row.candidate_name,
         full_name: row.candidate_name,
-        party: row.party || 'Independent',
+        party: row.party || null,
         department_name: row.department_name || '',
         symbol_image_url: row.symbol_image_url || null,
         photo_url: row.photo_url || null,

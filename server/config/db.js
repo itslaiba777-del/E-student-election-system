@@ -515,7 +515,7 @@ const handleMemoryQuery = (queryStr, text, params) => {
         const cand = {
           id: memoryDb.candidates.length + 1,
           name: newStudent.full_name,
-          party: newStudent.party_name || 'Independent',
+          party: newStudent.party_name || null,
           manifesto: newStudent.manifesto || '',
           photo_url: newStudent.profile_image_url || null,
           symbol_image_url: newStudent.symbol_url || null,

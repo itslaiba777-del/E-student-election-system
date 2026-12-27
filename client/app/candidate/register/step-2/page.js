@@ -114,7 +114,7 @@ export default function CandidateStep2NominationPage() {
       party_name: partyName,
       party_slogan: partySlogan,
       manifesto: manifesto,
-      symbol_url: symbolPreview || '/uploads/default-symbol.png',
+      symbol_url: symbolPreview || '',
     };
 
     if (typeof window !== 'undefined') {

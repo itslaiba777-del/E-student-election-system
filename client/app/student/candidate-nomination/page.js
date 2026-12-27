@@ -61,13 +61,12 @@ export default function CandidateNominationPage() {
   const loadData = async () => {
     try {
       const elRes = await electionAPI.getAll();
-      if (elRes.data?.elections) {
-        setElections(elRes.data.elections);
-        if (elRes.data.elections.length > 0) {
-          setSelectedElectionId(elRes.data.elections[0].id.toString());
-          setSelectedElection(elRes.data.elections[0]);
-          checkDeadline(elRes.data.elections[0]);
-        }
+      const allElecs = elRes.data?.elections || [];
+      if (allElecs.length > 0) {
+        setElections(allElecs);
+        setSelectedElectionId(allElecs[0].id.toString());
+        setSelectedElection(allElecs[0]);
+        checkDeadline(allElecs[0]);
       }
 
       // Check existing nomination details
@@ -82,12 +81,44 @@ export default function CandidateNominationPage() {
         setManifesto(cand.manifesto || '');
         setExperience(cand.experience || '');
         setStatus(cand.status || 'pending');
-        setExistingSymbolUrl(cand.symbol_image_url);
-        setExistingPhotoUrl(cand.photo_url);
-        setIsDeadlinePassed(myRes.data.is_deadline_passed);
+        setExistingSymbolUrl(cand.symbol_image_url || null);
+        setExistingPhotoUrl(cand.photo_url || null);
+        setIsDeadlinePassed(Boolean(myRes.data.is_deadline_passed));
 
-        if (cand.status === 'pending' || cand.status === 'approved' || cand.status === 'rejected') {
+        // Match candidate's own registered election in selector
+        if (cand.election_id) {
+          setSelectedElectionId(String(cand.election_id));
+          const matchedElec = allElecs.find((el) => String(el.id) === String(cand.election_id));
+          if (matchedElec) {
+            setSelectedElection(matchedElec);
+            checkDeadline(matchedElec);
+          } else {
+            setSelectedElection(
+              cand.election_title
+                ? {
+                    id: cand.election_id,
+                    title: cand.election_title,
+                    position_title: cand.position_title,
+                    candidate_apply_end: cand.candidate_apply_end,
+                  }
+                : null
+            );
+          }
+        }
+
+        // Only lock a pending candidate AFTER they have actually submitted their campaign details
+        const hasSubmittedDetails = Boolean(
+          cand.party && cand.party.trim() &&
+          cand.slogan && cand.slogan.trim() &&
+          cand.motto && cand.motto.trim() &&
+          cand.bio && cand.bio.trim() &&
+          cand.manifesto && cand.manifesto.trim()
+        );
+
+        if (cand.status === 'approved' || cand.status === 'rejected') {
           setIsLocked(true);
+        } else if (cand.status === 'pending') {
+          setIsLocked(hasSubmittedDetails);
         } else if (cand.status === 'reupload_requested') {
           setIsLocked(false); // Unlock for reupload
           setParty('');
@@ -120,15 +151,13 @@ export default function CandidateNominationPage() {
     setConverting(true);
     try {
       await candidateAPI.convertToVoter();
-      alert('Aap ki profile standard Voter profile m convert ho gayi hai. Profile logging out...');
+      alert('Aap ki profile standard Voter profile mein convert ho gayi hai. Logging out...');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      sessionStorage.clear();
       router.push('/');
     } catch (e) {
-      alert('Error converting profile. Logging out...');
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      router.push('/');
+      alert(e.response?.data?.message || 'Failed to convert profile to voter. Please try again.');
     } finally {
       setConverting(false);
     }
@@ -156,8 +185,13 @@ export default function CandidateNominationPage() {
       return;
     }
 
-    if (!termsAgreed && !candidateId) {
+    if (!termsAgreed) {
       alert('⚠️ Please check the Election Rules & Terms agreement checkbox before uploading information!');
+      return;
+    }
+
+    if (!existingSymbolUrl && !symbolFile) {
+      setMessage({ type: 'error', text: 'Please upload your Party Symbol Image (JPG, PNG, or WEBP).' });
       return;
     }
 
@@ -337,7 +371,7 @@ export default function CandidateNominationPage() {
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider">Approved Candidate Status Confirmed</h3>
               <p className="text-xs mt-0.5 font-medium">
-                Aap ki nomination Admin ki taraf se Approved ho gayi hai. Aap ki party ka symbol aur ballot photo system & GitHub par active hain.
+                Aap ki nomination Admin ki taraf se Approved ho gayi hai. Aap ki party ka symbol aur ballot photo system aur ballot list par active hain.
               </p>
             </div>
           </div>
@@ -426,7 +460,7 @@ export default function CandidateNominationPage() {
             <select
               value={selectedElectionId}
               onChange={handleElectionChange}
-              disabled={isLocked || isDeadlinePassed}
+              disabled={Boolean(candidateId) || isLocked || isDeadlinePassed}
               className="w-full px-3 py-2.5 text-xs border border-[#c0c9bb] rounded-xl focus:ring-2 focus:ring-[#00450d] bg-white outline-none disabled:bg-[#f4f4f0] disabled:cursor-not-allowed"
             >
               {elections.map((el) => (
@@ -435,6 +469,11 @@ export default function CandidateNominationPage() {
                 </option>
               ))}
             </select>
+            {candidateId && (
+              <p className="text-[11px] text-[#717a6d]">
+                Aap ki registered election locked hai — candidate details isi election ke liye submit hongi.
+              </p>
+            )}
           </div>
 
           {/* Election Post Details Card */}
@@ -583,7 +622,7 @@ export default function CandidateNominationPage() {
               {!isLocked && !isDeadlinePassed && (
                 <input
                   type="file"
-                  accept="image/*"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   onChange={(e) => setSymbolFile(e.target.files[0])}
                   className="w-full text-xs text-[#717a6d] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#00450d] file:text-white hover:file:bg-[#006017] cursor-pointer"
                 />
@@ -613,7 +652,7 @@ export default function CandidateNominationPage() {
               {!isLocked && !isDeadlinePassed && (
                 <input
                   type="file"
-                  accept="image/*"
+                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   onChange={(e) => setPhotoFile(e.target.files[0])}
                   className="w-full text-xs text-[#717a6d] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#00450d] file:text-white hover:file:bg-[#006017] cursor-pointer"
                 />
@@ -658,7 +697,7 @@ export default function CandidateNominationPage() {
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>{submitting ? 'Uploading to GitHub...' : 'Upload Information'}</span>
+                  <span>{submitting ? 'Uploading Details...' : 'Upload Candidate Details'}</span>
                 </>
               )}
             </button>

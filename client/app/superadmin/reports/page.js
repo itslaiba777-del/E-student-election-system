@@ -221,7 +221,7 @@ export default function SuperAdminReportsPage() {
           byDept.get(deptName).push({
             id: r.candidate_id || r.id,
             name: r.candidate_name || r.full_name || 'Candidate',
-            party: r.party || 'Independent',
+            party: r.party || 'No party specified',
             symbol: r.symbol_name || r.party || '—',
             votes: r.vote_count ?? r.votes ?? 0,
             percentage: `${r.percentage ?? 0}%`,

@@ -197,14 +197,14 @@ export default function SuperAdminCandidatesPage() {
                           </div>
                           <div>
                             <p className="font-bold text-xs text-[#1b1c1a]">{candidateName}</p>
-                            <p className="text-[11px] text-[#717a6d]">{cand.election_title || 'General Election'}</p>
+                            <p className="text-[11px] text-[#717a6d]">{cand.election_title || '—'}</p>
                           </div>
                         </div>
                       </td>
 
                       <td className="px-6 py-4">
                         <div className="flex items-center space-x-2">
-                          <span className="text-xs font-bold text-[#00450d]">{cand.party || cand.party_name || 'Independent'}</span>
+                          <span className="text-xs font-bold text-[#00450d]">{cand.party || cand.party_name || 'Not submitted'}</span>
                           {cand.symbol_image_url && (
                             <img
                               src={resolveMediaUrl(cand.symbol_image_url)}
@@ -222,7 +222,7 @@ export default function SuperAdminCandidatesPage() {
                       </td>
 
                       <td className="px-6 py-4 text-xs font-semibold text-[#41493e]">
-                        {cand.department_name || 'Computer Science'}
+                        {cand.department_name || '—'}
                       </td>
 
                       <td className="px-6 py-4">
@@ -290,7 +290,7 @@ export default function SuperAdminCandidatesPage() {
 
                 <div className="flex items-center space-x-2 pt-1">
                   <span className="px-3 py-1 bg-[#a0f399] text-[#005312] text-xs font-bold rounded-full">
-                    {selectedCandidate.party || selectedCandidate.party_name || 'Independent'}
+                    {selectedCandidate.party || selectedCandidate.party_name || 'Not submitted'}
                   </span>
 
                   {selectedCandidate.symbol_image_url && (

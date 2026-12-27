@@ -170,7 +170,7 @@ export default function ElectionResultsPage() {
                       {resultsData.winner.candidate_name}
                     </h2>
                     <p className="text-xs text-[#717a6d]">
-                      {resultsData.winner.party || 'Independent'} • {resultsData.winner.vote_count} Votes ({resultsData.winner.percentage}%)
+                      {resultsData.winner.party || 'No party specified'} • {resultsData.winner.vote_count} Votes ({resultsData.winner.percentage}%)
                     </p>
                   </div>
                 </div>
@@ -238,7 +238,7 @@ export default function ElectionResultsPage() {
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[11px] text-[#717a6d]">{cand.party || 'Independent Candidate'}</p>
+                              <p className="text-[11px] text-[#717a6d]">{cand.party || 'No party specified'}</p>
                             </div>
                           </div>
 
