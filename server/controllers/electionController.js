@@ -621,11 +621,245 @@ const getScheduleLogs = async (req, res) => {
   }
 };
 
+/**
+ * Get real-time anonymous voter turnout metrics & cumulative timeline for Admin / SuperAdmin dashboards
+ */
+const getLiveTurnout = async (req, res) => {
+  try {
+    const requestedElectionId = req.query?.election_id ? parsePositiveInt(req.query.election_id) : null;
+    if (req.query?.election_id && !requestedElectionId) {
+      return res.status(400).json({ message: 'Invalid election_id parameter.' });
+    }
+
+    const nowMs = Date.now();
+    const isSuperAdmin = req.user?.role === 'superadmin';
+    const adminUniId = req.user?.university_id ? parseInt(req.user.university_id, 10) : null;
+
+    let elecListRes;
+    if (!isSuperAdmin && adminUniId) {
+      elecListRes = await db.query(
+        `SELECT id, title, position_title, university_id, scope, scope_type, department_id,
+                scope_reference_id, voting_start, voting_end, status, results_submitted, created_at
+         FROM elections
+         WHERE university_id = $1 AND LOWER(COALESCE(status, 'upcoming')) != 'archived'
+         ORDER BY created_at DESC`,
+        [adminUniId]
+      );
+    } else {
+      elecListRes = await db.query(
+        `SELECT id, title, position_title, university_id, scope, scope_type, department_id,
+                scope_reference_id, voting_start, voting_end, status, results_submitted, created_at
+         FROM elections
+         WHERE LOWER(COALESCE(status, 'upcoming')) != 'archived'
+         ORDER BY created_at DESC`
+      );
+    }
+
+    const enrichedList = (elecListRes.rows || []).map((el) => ({
+      ...el,
+      effective_status: computeEffectiveStatus(el, nowMs),
+    }));
+
+    if (enrichedList.length === 0) {
+      return res.status(200).json({
+        server_time: new Date(nowMs).toISOString(),
+        has_election: false,
+        is_polling_live: false,
+        polling_status: 'none',
+        elections: [],
+        selected_election: null,
+        total_eligible_voters: 0,
+        total_votes_cast: 0,
+        remaining_voters: 0,
+        turnout_percent: 0,
+        timeline: [],
+      });
+    }
+
+    // Priority: requested election > active > upcoming > closed (newest first)
+    let selected = requestedElectionId
+      ? enrichedList.find((el) => Number(el.id) === Number(requestedElectionId))
+      : null;
+
+    if (requestedElectionId && !selected) {
+      return res.status(404).json({ message: 'Election not found in your scope.' });
+    }
+
+    if (!selected) {
+      selected =
+        enrichedList.find((el) => el.effective_status === 'active') ||
+        enrichedList.find((el) => el.effective_status === 'upcoming') ||
+        enrichedList[0];
+    }
+
+    const pollingStatus = selected.effective_status;
+    const isPollingLive = pollingStatus === 'active';
+
+    // Count eligible voters strictly within election scope (active/non-deactivated accounts)
+    const scopeType = String(selected.scope_type || selected.scope || 'university-wide').toLowerCase();
+    const targetDeptId = selected.department_id || (scopeType === 'department' ? selected.scope_reference_id : null);
+    const targetFacultyId = scopeType === 'faculty' ? selected.scope_reference_id : null;
+
+    const voterConditions = [
+      "COALESCE(LOWER(status), 'active') NOT IN ('deactivated', 'suspended', 'inactive')",
+    ];
+    const voterParams = [];
+
+    if (selected.university_id) {
+      voterParams.push(selected.university_id);
+      voterConditions.push(`university_id = $${voterParams.length}`);
+    }
+    if (scopeType === 'department' && targetDeptId) {
+      voterParams.push(targetDeptId);
+      voterConditions.push(`department_id = $${voterParams.length}`);
+    } else if (scopeType === 'faculty' && targetFacultyId) {
+      voterParams.push(targetFacultyId);
+      voterConditions.push(`faculty_id = $${voterParams.length}`);
+    }
+
+    let eligibleVotersCount = 0;
+    try {
+      const voterRes = await db.query(
+        `SELECT COUNT(*)::int AS c FROM voters WHERE ${voterConditions.join(' AND ')}`,
+        voterParams
+      );
+      eligibleVotersCount = Number(voterRes.rows?.[0]?.c || 0);
+    } catch {}
+
+    // Also include distinct eligible approved candidates in this election (if not already counted as voters)
+    let extraCandidatesCount = 0;
+    try {
+      const candRes = await db.query(
+        `SELECT COUNT(*)::int AS c FROM candidates c
+         WHERE c.election_id = $1
+           AND COALESCE(LOWER(c.status), 'pending') = 'approved'
+           AND (
+             c.email IS NULL OR c.email = '' OR NOT EXISTS (
+               SELECT 1 FROM voters v WHERE LOWER(v.email) = LOWER(c.email)
+             )
+           )`,
+        [selected.id]
+      );
+      extraCandidatesCount = Number(candRes.rows?.[0]?.c || 0);
+    } catch {}
+
+    const totalEligibleVoters = eligibleVotersCount + extraCandidatesCount;
+
+    // Anonymous participation timestamps (never linked to candidate choices or voter PII)
+    let participationTimestamps = [];
+    try {
+      const partRes = await db.query(
+        'SELECT voted_at FROM ballot_participation WHERE election_id = $1 ORDER BY voted_at ASC',
+        [selected.id]
+      );
+      participationTimestamps = (partRes.rows || [])
+        .map((r) => new Date(r.voted_at).getTime())
+        .filter((ms) => Number.isFinite(ms))
+        .sort((a, b) => a - b);
+    } catch {}
+
+    let rawVotesCount = 0;
+    try {
+      const votesRes = await db.query(
+        'SELECT COUNT(*)::int AS c FROM votes WHERE election_id = $1',
+        [selected.id]
+      );
+      rawVotesCount = Number(votesRes.rows?.[0]?.c || 0);
+    } catch {}
+
+    const totalVotesCast = Math.max(participationTimestamps.length, rawVotesCount);
+    const effectiveDenominator = Math.max(totalEligibleVoters, totalVotesCast);
+    const remainingVoters = Math.max(0, totalEligibleVoters - totalVotesCast);
+    const turnoutPercent =
+      effectiveDenominator > 0
+        ? Number(Math.min(100, (totalVotesCast / effectiveDenominator) * 100).toFixed(1))
+        : 0;
+
+    // Build real cumulative turnout timeline ONLY when polling is active or closed
+    let timeline = [];
+    if (pollingStatus === 'active' || pollingStatus === 'closed') {
+      const startMs =
+        parseValidDateMs(selected.voting_start) ||
+        (participationTimestamps.length > 0 ? participationTimestamps[0] - 60000 : nowMs - 600000);
+      const rawEndMs = parseValidDateMs(selected.voting_end) || nowMs;
+      const horizonMs = pollingStatus === 'closed' ? Math.max(rawEndMs, startMs + 60000) : Math.max(nowMs, startMs + 60000);
+      const safeHorizonMs = Math.min(horizonMs, Math.max(nowMs, startMs + 60000));
+
+      const formatShortTime = (ms) => {
+        try {
+          return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        } catch {
+          return '';
+        }
+      };
+
+      const buckets = 10;
+      const span = Math.max(1000, safeHorizonMs - startMs);
+
+      for (let i = 0; i <= buckets; i++) {
+        const pointMs = startMs + (span * i) / buckets;
+        let cumVotes;
+        if (i === 0) {
+          cumVotes = participationTimestamps.filter((t) => t <= startMs).length;
+        } else if (i === buckets) {
+          cumVotes = totalVotesCast;
+        } else {
+          cumVotes = participationTimestamps.filter((t) => t <= pointMs).length;
+        }
+        const pct =
+          effectiveDenominator > 0
+            ? Number(Math.min(100, (cumVotes / effectiveDenominator) * 100).toFixed(1))
+            : 0;
+
+        timeline.push({
+          time: new Date(pointMs).toISOString(),
+          label: i === 0 ? 'Start' : i === buckets ? (pollingStatus === 'closed' ? 'End' : 'Now') : formatShortTime(pointMs),
+          votes: cumVotes,
+          percent: pct,
+        });
+      }
+    }
+
+    return res.status(200).json({
+      server_time: new Date(nowMs).toISOString(),
+      has_election: true,
+      is_polling_live: isPollingLive,
+      polling_status: pollingStatus,
+      elections: enrichedList.map((el) => ({
+        id: el.id,
+        title: el.title,
+        position_title: el.position_title,
+        status: el.effective_status,
+        voting_start: el.voting_start,
+        voting_end: el.voting_end,
+      })),
+      selected_election: {
+        id: selected.id,
+        title: selected.title,
+        position_title: selected.position_title,
+        scope: selected.scope_type || selected.scope,
+        voting_start: selected.voting_start,
+        voting_end: selected.voting_end,
+        status: pollingStatus,
+      },
+      total_eligible_voters: totalEligibleVoters,
+      total_votes_cast: totalVotesCast,
+      remaining_voters: remainingVoters,
+      turnout_percent: turnoutPercent,
+      timeline,
+    });
+  } catch (error) {
+    console.error('Get live turnout error:', error);
+    return res.status(500).json({ message: 'Server error fetching live polling turnout.' });
+  }
+};
+
 module.exports = {
   computeEffectiveStatus,
   createElection,
   getElections,
   getElectionById,
+  getLiveTurnout,
   extendVotingTime,
   submitElectionResults,
   getElectionResults,

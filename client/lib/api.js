@@ -140,6 +140,8 @@ export const candidateAPI = {
 export const electionAPI = {
   getAll: (params) => api.get('/elections', { params }),
   getById: (id) => api.get(`/elections/${id}`),
+  getLiveTurnout: (electionId) =>
+    api.get('/elections/live-turnout', { params: electionId ? { election_id: electionId } : {} }),
   create: (data) => api.post('/elections', data),
   updateSchedule: (id, data) => api.put(`/elections/${id}/schedule`, data),
   extendTime: (id, new_voting_end) => api.put(`/elections/${id}/extend`, { new_voting_end }),

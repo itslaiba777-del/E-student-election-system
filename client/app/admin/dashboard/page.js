@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 
 import { API_BASE_URL, SERVER_BASE_URL } from '../../../lib/api';
+import LiveTurnoutGraph from '../../../components/LiveTurnoutGraph';
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -886,6 +887,9 @@ export default function AdminDashboardPage() {
                 <h3 className="text-2xl font-black text-[#1b1c1a] mt-1">{students.length}</h3>
               </button>
             </div>
+
+            {/* Live Polling Voter Turnout Graph */}
+            <LiveTurnoutGraph />
 
             {/* Quick Action Bento Grid */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

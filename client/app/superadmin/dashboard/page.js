@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 
 import { API_BASE_URL } from '../../../lib/api';
+import LiveTurnoutGraph from '../../../components/LiveTurnoutGraph';
 
 export default function SuperAdminDashboardPage() {
   const router = useRouter();
@@ -232,6 +233,9 @@ export default function SuperAdminDashboardPage() {
             <h3 className="text-2xl font-black text-white mt-1">{metrics.active_elections}</h3>
           </div>
         </div>
+
+        {/* Live Polling Voter Turnout Graph */}
+        <LiveTurnoutGraph />
 
         {/* Quick Navigation Bento Box */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

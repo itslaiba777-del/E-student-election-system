@@ -4,6 +4,7 @@ const {
   createElection,
   getElections,
   getElectionById,
+  getLiveTurnout,
   extendVotingTime,
   submitElectionResults,
   getElectionResults,
@@ -15,6 +16,9 @@ const requireAdminPermission = require('../middleware/permissionMiddleware');
 
 // Get elections list
 router.get('/', getElections);
+
+// Real-time anonymous voter turnout graph endpoint (Admin & SuperAdmin only; MUST be before /:id)
+router.get('/live-turnout', verifyToken, requireRole(['admin', 'superadmin']), getLiveTurnout);
 
 // Get single election by ID with candidates
 router.get('/:id', getElectionById);
