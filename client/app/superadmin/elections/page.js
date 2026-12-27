@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { electionAPI, universityAPI, voteAPI } from '../../../lib/api';
+import { convertScheduleFieldsToIso, isoToLocalInput } from '../../../lib/dateTime';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import {
   LayoutDashboard,
@@ -164,12 +165,12 @@ export default function SuperAdminElectionsPage() {
       university_id: el.university_id || 1,
       scope: el.scope || 'University-wide',
       conditional_scope: el.scope_detail || '',
-      candidate_apply_start: el.candidate_apply_start || el.app_start || '',
-      candidate_apply_end: el.candidate_apply_end || el.app_end || '',
-      voter_register_start: el.voter_register_start || '',
-      voter_register_end: el.voter_register_end || '',
-      voting_start: el.voting_start || '',
-      voting_end: el.voting_end || '',
+      candidate_apply_start: isoToLocalInput(el.candidate_apply_start || el.app_start || ''),
+      candidate_apply_end: isoToLocalInput(el.candidate_apply_end || el.app_end || ''),
+      voter_register_start: isoToLocalInput(el.voter_register_start || ''),
+      voter_register_end: isoToLocalInput(el.voter_register_end || ''),
+      voting_start: isoToLocalInput(el.voting_start || ''),
+      voting_end: isoToLocalInput(el.voting_end || ''),
     });
     setIsModalOpen(true);
   };
@@ -189,10 +190,11 @@ export default function SuperAdminElectionsPage() {
     setProcessing(true);
 
     try {
+      const payload = convertScheduleFieldsToIso(formData);
       if (editingElection) {
-        await electionAPI.updateSchedule(editingElection.id, formData);
+        await electionAPI.updateSchedule(editingElection.id, payload);
       } else {
-        await electionAPI.create(formData);
+        await electionAPI.create(payload);
       }
       await fetchElections();
       setIsModalOpen(false);

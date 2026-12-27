@@ -30,6 +30,7 @@ import {
 
 import { API_BASE_URL, SERVER_BASE_URL } from '../../../lib/api';
 import LiveTurnoutGraph from '../../../components/LiveTurnoutGraph';
+import { convertScheduleFieldsToIso, isoToLocalInput, localInputToIso } from '../../../lib/dateTime';
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -196,10 +197,10 @@ export default function AdminDashboardPage() {
       const res = await axios.put(
         `${API_BASE_URL}/elections/${elec.id}/schedule`,
         {
-          candidate_apply_end: elec.candidate_apply_end,
-          voter_register_end: elec.voter_register_end,
-          voting_start: elec.voting_start,
-          voting_end: elec.voting_end,
+          candidate_apply_end: localInputToIso(elec.candidate_apply_end),
+          voter_register_end: localInputToIso(elec.voter_register_end),
+          voting_start: localInputToIso(elec.voting_start),
+          voting_end: localInputToIso(elec.voting_end),
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -240,21 +241,22 @@ export default function AdminDashboardPage() {
 
     try {
       const token = localStorage.getItem('token');
+      const payload = {
+        candidate_apply_end: localInputToIso(selectedElectionForStart.candidate_apply_end),
+        voter_register_end: localInputToIso(selectedElectionForStart.voter_register_end),
+        voting_start: localInputToIso(startElectionForm.voting_start),
+        voting_end: localInputToIso(startElectionForm.voting_end),
+      };
       const res = await axios.put(
         `${API_BASE_URL}/elections/${selectedElectionForStart.id}/schedule`,
-        {
-          candidate_apply_end: selectedElectionForStart.candidate_apply_end,
-          voter_register_end: selectedElectionForStart.voter_register_end,
-          voting_start: startElectionForm.voting_start,
-          voting_end: startElectionForm.voting_end,
-        },
+        payload,
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       const updated = res.data?.election || {
         ...selectedElectionForStart,
-        voting_start: startElectionForm.voting_start,
-        voting_end: startElectionForm.voting_end,
+        voting_start: payload.voting_start,
+        voting_end: payload.voting_end,
       };
 
       setElections((prev) =>
@@ -278,21 +280,23 @@ export default function AdminDashboardPage() {
       const elecObj = elections.find((e) => e.id === electionId);
       if (!elecObj) return;
 
+      const isoStart = localInputToIso(voting_start);
+      const isoEnd = localInputToIso(voting_end);
       const res = await axios.put(
         `${API_BASE_URL}/elections/${electionId}/schedule`,
         {
-          candidate_apply_end: elecObj.candidate_apply_end,
-          voter_register_end: elecObj.voter_register_end,
-          voting_start,
-          voting_end,
+          candidate_apply_end: localInputToIso(elecObj.candidate_apply_end),
+          voter_register_end: localInputToIso(elecObj.voter_register_end),
+          voting_start: isoStart,
+          voting_end: isoEnd,
         },
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       const updated = res.data?.election || {
         ...elecObj,
-        voting_start,
-        voting_end,
+        voting_start: isoStart,
+        voting_end: isoEnd,
       };
 
       setElections((prev) => prev.map((el) => (el.id === electionId ? updated : el)));
@@ -357,15 +361,16 @@ export default function AdminDashboardPage() {
 
     try {
       const token = localStorage.getItem('token');
+      const payload = convertScheduleFieldsToIso(scheduleForm);
       const res = await axios.put(
         `${API_BASE_URL}/elections/${selectedElection.id}/schedule`,
-        scheduleForm,
+        payload,
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
       const updatedElec = res.data?.election || {
         ...selectedElection,
-        ...scheduleForm,
+        ...payload,
       };
 
       setElections((prev) =>
@@ -529,7 +534,8 @@ export default function AdminDashboardPage() {
 
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.post(`${API_BASE_URL}/elections`, electionForm, {
+      const payload = convertScheduleFieldsToIso(electionForm);
+      const res = await axios.post(`${API_BASE_URL}/elections`, payload, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
@@ -1034,10 +1040,10 @@ export default function AdminDashboardPage() {
                               onClick={() => {
                                 setSelectedElection(elec);
                                 setScheduleForm({
-                                  candidate_apply_end: elec.candidate_apply_end || '',
-                                  voter_register_end: elec.voter_register_end || '',
-                                  voting_start: elec.voting_start || '',
-                                  voting_end: elec.voting_end || '',
+                                  candidate_apply_end: isoToLocalInput(elec.candidate_apply_end),
+                                  voter_register_end: isoToLocalInput(elec.voter_register_end),
+                                  voting_start: isoToLocalInput(elec.voting_start),
+                                  voting_end: isoToLocalInput(elec.voting_end),
                                 });
                                 setIsScheduleModalOpen(true);
                               }}
@@ -1304,7 +1310,7 @@ export default function AdminDashboardPage() {
                             </label>
                             <input
                               type="datetime-local"
-                              value={elec.voting_start || ''}
+                              value={isoToLocalInput(elec.voting_start)}
                               onChange={(e) => {
                                 const val = e.target.value;
                                 setElections((prev) =>
@@ -1322,7 +1328,7 @@ export default function AdminDashboardPage() {
                             </label>
                             <input
                               type="datetime-local"
-                              value={elec.voting_end || ''}
+                              value={isoToLocalInput(elec.voting_end)}
                               onChange={(e) => {
                                 const val = e.target.value;
                                 setElections((prev) =>
