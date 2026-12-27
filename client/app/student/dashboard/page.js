@@ -232,7 +232,7 @@ export default function StudentDashboardPage() {
             ) : (
               <span className="px-4 py-2 bg-[#a0f399] text-[#005312] rounded-xl font-extrabold text-xs flex items-center space-x-1.5 shadow-2xs">
                 <CheckCircle2 className="w-4 h-4 text-[#005312]" />
-                <span>ACTIVE VOTER</span>
+                <span>{(student.user_role || student.role) === 'candidate' ? 'CANDIDATE ACCOUNT' : 'ACTIVE VOTER'}</span>
               </span>
             )}
           </div>
@@ -530,9 +530,9 @@ export default function StudentDashboardPage() {
                         {cand.symbol_image_url && (
                           <img
                             src={resolveMediaUrl(cand.symbol_image_url)}
-                            alt="Election Symbol"
+                            alt="Ballot Image"
                             className="w-12 h-12 object-contain rounded-lg border border-[#c0c9bb] bg-white p-1"
-                            title="Election Symbol"
+                            title="Ballot Image"
                           />
                         )}
                       </div>

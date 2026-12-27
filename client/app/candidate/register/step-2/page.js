@@ -139,7 +139,7 @@ export default function CandidateStep2NominationPage() {
               <h1 className="text-2xl font-bold text-[#1b1c1a]">Candidate Nomination & Academic Profile</h1>
             </div>
             <p className="text-xs text-[#717a6d] mt-1">
-              Provide your personal details, election position, party name, party symbol, and candidate manifesto.
+              Provide your personal details, election position, party name, ballot image, and candidate manifesto.
             </p>
           </div>
 
@@ -288,12 +288,12 @@ export default function CandidateStep2NominationPage() {
                   />
                 </div>
 
-                {/* Electoral Symbol Image Upload */}
+                {/* Ballot Image Upload */}
                 <div className="space-y-1.5 sm:col-span-2">
-                  <label className="block text-xs font-bold text-[#1b1c1a]">Party / Election Symbol Image</label>
+                  <label className="block text-xs font-bold text-[#1b1c1a]">Ballot Image (Optional)</label>
                   <div className="flex items-center space-x-4 bg-[#faf9f5] border border-[#c0c9bb] p-3 rounded-lg">
                     {symbolPreview ? (
-                      <img src={symbolPreview} alt="Symbol Preview" className="w-14 h-14 object-contain rounded border border-[#c0c9bb]" />
+                      <img src={symbolPreview} alt="Ballot Preview" className="w-14 h-14 object-contain rounded border border-[#c0c9bb]" />
                     ) : (
                       <div className="w-14 h-14 bg-[#e9e8e4] rounded flex items-center justify-center text-[#717a6d]">
                         <Upload className="w-6 h-6" />
@@ -302,11 +302,11 @@ export default function CandidateStep2NominationPage() {
                     <div className="flex-1">
                       <input
                         type="file"
-                        accept="image/*"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                         onChange={handleSymbolUpload}
                         className="text-xs text-[#717a6d] file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-bold file:bg-[#00450d] file:text-white hover:file:bg-[#006017] cursor-pointer"
                       />
-                      <p className="text-[11px] text-[#717a6d] mt-1">Upload electoral symbol logo (PNG, JPG, SVG).</p>
+                      <p className="text-[11px] text-[#717a6d] mt-1">Upload ballot image (JPG, PNG, or WEBP). Your profile photo stays unchanged.</p>
                     </div>
                   </div>
                 </div>

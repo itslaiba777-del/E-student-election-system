@@ -280,7 +280,7 @@ const updateCandidateStatus = async (req, res) => {
       }
     }
 
-    // If Admin requests Re-upload / Edit: Clear/reset candidate uploaded details & images from DB
+    // If Admin requests Re-upload / Edit: Clear campaign details & ballot image while preserving profile photo_url
     if (status === 'reupload_requested') {
       const resetRes = await db.query(
         `UPDATE candidates
@@ -291,7 +291,6 @@ const updateCandidateStatus = async (req, res) => {
              manifesto = null,
              bio = null,
              experience = null,
-             photo_url = null,
              symbol_image_url = null
          WHERE id = $1 RETURNING *`,
         [candIdNum]
@@ -384,16 +383,11 @@ const updateCandidateDetails = async (req, res) => {
       }
     }
 
-    let photo_url = candidate.photo_url;
+    // Never overwrite candidate profile picture (photo_url) when uploading ballot image (symbol_image_url)
     let symbol_image_url = candidate.symbol_image_url;
 
-    if (req.files) {
-      if (req.files.photo && req.files.photo[0]) {
-        photo_url = `/uploads/${req.files.photo[0].filename}`;
-      }
-      if (req.files.symbol && req.files.symbol[0]) {
-        symbol_image_url = `/uploads/${req.files.symbol[0].filename}`;
-      }
+    if (req.files && req.files.symbol && req.files.symbol[0]) {
+      symbol_image_url = `/uploads/${req.files.symbol[0].filename}`;
     }
 
     const updated = await db.query(
@@ -404,10 +398,9 @@ const updateCandidateDetails = async (req, res) => {
            manifesto = COALESCE($4, manifesto),
            bio = COALESCE($5, bio),
            experience = COALESCE($6, experience),
-           photo_url = COALESCE($7, photo_url),
-           symbol_image_url = COALESCE($8, symbol_image_url),
+           symbol_image_url = COALESCE($7, symbol_image_url),
            status = 'pending'
-       WHERE id = $9
+       WHERE id = $8
        RETURNING *`,
       [
         party ? party.trim() : null,
@@ -416,7 +409,6 @@ const updateCandidateDetails = async (req, res) => {
         manifesto ? manifesto.trim() : null,
         bio ? bio.trim() : null,
         experience ? experience.trim() : null,
-        photo_url,
         symbol_image_url,
         candidate.id,
       ]

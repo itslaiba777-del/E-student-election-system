@@ -69,21 +69,21 @@ export default function CandidateCard({
           </div>
         </div>
 
-        {/* Right: Prominent Candidate Symbol Display */}
+        {/* Right: Prominent Ballot Image Display */}
         <div className="flex flex-col items-center justify-center bg-white border border-[#c0c9bb] rounded-xl px-2.5 py-1.5 shrink-0 shadow-2xs">
           {resolvedSymbolUrl ? (
             <img
               src={resolvedSymbolUrl}
-              alt={symbol_name || 'Symbol'}
-              className="w-7 h-7 object-contain"
+              alt="Ballot Image"
+              className="w-14 h-14 object-contain rounded-md"
             />
           ) : (
-            <div className="w-7 h-7 rounded bg-[#a0f399] text-[#005312] font-black text-xs flex items-center justify-center">
-              ★
+            <div className="w-14 h-14 rounded-md bg-[#f4f4f0] text-[#717a6d] font-bold text-[10px] flex items-center justify-center text-center">
+              No Image
             </div>
           )}
-          <span className="text-[9px] font-bold text-[#717a6d] uppercase tracking-wider mt-0.5">
-            {symbol_name || 'Symbol'}
+          <span className="text-[9px] font-bold text-[#717a6d] uppercase tracking-wider mt-1">
+            Ballot Image
           </span>
         </div>
       </div>

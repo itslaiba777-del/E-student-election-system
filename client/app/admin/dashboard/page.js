@@ -2232,23 +2232,23 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Election Symbol Image */}
+              {/* Ballot Image */}
               <div className="flex flex-col items-center justify-center p-3 bg-white border border-[#c0c9bb] rounded-xl shrink-0 min-w-[110px]">
                 {selectedCandidateModal.symbol_image_url ? (
                   <img
                     src={resolveMediaUrl(selectedCandidateModal.symbol_image_url)}
-                    alt="Symbol"
+                    alt="Ballot Image"
                     className="w-14 h-14 object-contain rounded-lg p-1"
                   />
                 ) : (
                   <div className="w-12 h-12 rounded-lg bg-[#f4f4f0] text-[#717a6d] font-bold text-[10px] flex items-center justify-center border">
-                    No Mark
+                    No Image
                   </div>
                 )}
                 <span className="text-[10px] font-extrabold text-[#00450d] mt-1 text-center">
-                  {selectedCandidateModal.symbol_image_url ? 'Uploaded Symbol' : 'Not uploaded'}
+                  {selectedCandidateModal.symbol_image_url ? 'Ballot Image' : 'Not uploaded'}
                 </span>
-                <span className="text-[9px] text-[#717a6d] font-bold uppercase">Election Mark</span>
+                <span className="text-[9px] text-[#717a6d] font-bold uppercase">Shown on Ballot</span>
               </div>
             </div>
 

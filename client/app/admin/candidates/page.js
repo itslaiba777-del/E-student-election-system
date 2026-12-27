@@ -540,10 +540,10 @@ export default function AdminCandidatesPage() {
                     <div className="px-3 py-1 bg-white border border-[#c0c9bb] rounded-full flex items-center space-x-1.5 text-xs font-bold text-[#1b1c1a]">
                       <img
                         src={resolveMediaUrl(selectedCandidate.symbol_image_url)}
-                        alt="Symbol"
+                        alt="Ballot Image"
                         className="w-5 h-5 object-contain"
                       />
-                      <span>Election Symbol</span>
+                      <span>Ballot Image</span>
                     </div>
                   )}
                 </div>

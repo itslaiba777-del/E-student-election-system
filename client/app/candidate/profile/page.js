@@ -222,16 +222,16 @@ export default function CandidateProfilePage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <p className="text-[11px] text-[#717a6d] font-semibold uppercase mb-1">Electoral Symbol Logo</p>
+                  <p className="text-[11px] text-[#717a6d] font-semibold uppercase mb-1">Ballot Image</p>
                   {nomination?.symbol_image_url ? (
                     <img
                       src={resolveMediaUrl(nomination.symbol_image_url)}
-                      alt="Party Symbol"
+                      alt="Ballot Image"
                       className="w-16 h-16 object-contain border border-[#c0c9bb] rounded p-1"
                     />
                   ) : (
-                    <div className="w-14 h-14 bg-[#f4f4f0] border border-[#c0c9bb] rounded flex items-center justify-center text-xs font-bold text-[#00450d]">
-                      SYMBOL
+                    <div className="w-14 h-14 bg-[#f4f4f0] border border-[#c0c9bb] rounded flex items-center justify-center text-[10px] font-bold text-[#717a6d]">
+                      No Image
                     </div>
                   )}
                 </div>

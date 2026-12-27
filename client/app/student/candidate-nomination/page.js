@@ -35,10 +35,8 @@ export default function CandidateNominationPage() {
   const [experience, setExperience] = useState('');
 
   const [symbolFile, setSymbolFile] = useState(null);
-  const [photoFile, setPhotoFile] = useState(null);
 
   const [existingSymbolUrl, setExistingSymbolUrl] = useState(null);
-  const [existingPhotoUrl, setExistingPhotoUrl] = useState(null);
 
   const [status, setStatus] = useState('pending');
   const [isLocked, setIsLocked] = useState(false);
@@ -82,7 +80,6 @@ export default function CandidateNominationPage() {
         setExperience(cand.experience || '');
         setStatus(cand.status || 'pending');
         setExistingSymbolUrl(cand.symbol_image_url || null);
-        setExistingPhotoUrl(cand.photo_url || null);
         setIsDeadlinePassed(Boolean(myRes.data.is_deadline_passed));
 
         // Match candidate's own registered election in selector
@@ -128,7 +125,6 @@ export default function CandidateNominationPage() {
           setManifesto('');
           setExperience('');
           setExistingSymbolUrl(null);
-          setExistingPhotoUrl(null);
         }
 
         if (['approved', 'rejected', 'reupload_requested'].includes(cand.status)) {
@@ -191,7 +187,7 @@ export default function CandidateNominationPage() {
     }
 
     if (!existingSymbolUrl && !symbolFile) {
-      setMessage({ type: 'error', text: 'Please upload your Party Symbol Image (JPG, PNG, or WEBP).' });
+      setMessage({ type: 'error', text: 'Please upload your Ballot Image (JPG, PNG, or WEBP).' });
       return;
     }
 
@@ -206,7 +202,6 @@ export default function CandidateNominationPage() {
       formData.append('bio', bio);
       formData.append('manifesto', manifesto);
       formData.append('experience', experience);
-      if (photoFile) formData.append('photo', photoFile);
       if (symbolFile) formData.append('symbol', symbolFile);
 
       if (candidateId) {
@@ -238,7 +233,6 @@ export default function CandidateNominationPage() {
       const updatedRes = await candidateAPI.getMyNomination();
       if (updatedRes.data?.candidate) {
         setExistingSymbolUrl(updatedRes.data.candidate.symbol_image_url);
-        setExistingPhotoUrl(updatedRes.data.candidate.photo_url);
       }
     } catch (err) {
       console.error('Submit nomination error:', err);
@@ -266,7 +260,7 @@ export default function CandidateNominationPage() {
                   <h3 className="text-xl font-extrabold text-[#00450d]">Candidate Nomination APPROVED! 🎉</h3>
                   <p className="text-xs text-[#41493e] leading-relaxed">
                     Mubarak Ho! Aap ki candidate nomination Admin ki taraf se <strong className="text-[#005312]">APPROVED</strong> ho gayi hai.
-                    Aap ka portal status change ho kar <strong className="text-[#005312]">"Approved Candidate"</strong> ho gaya hai. Aap ke party ka symbol aur ballot photo active hain.
+                    Aap ka portal status change ho kar <strong className="text-[#005312]">"Approved Candidate"</strong> ho gaya hai. Aap ki ballot image system aur voting ballot par active hai.
                   </p>
                   <button
                     onClick={() => setShowStatusModal(false)}
@@ -359,7 +353,7 @@ export default function CandidateNominationPage() {
               Upload Candidate Details
             </h1>
             <p className="text-xs text-[#717a6d]">
-              Enter Party Name, Slogan, Party Motto, Short Bio, Manifesto, Past Experience, Symbol Image & Campaign Ballot Photo.
+              Enter Party Name, Slogan, Party Motto, Short Bio, Manifesto, Past Experience, and upload your Ballot Image.
             </p>
           </div>
         </div>
@@ -371,7 +365,7 @@ export default function CandidateNominationPage() {
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider">Approved Candidate Status Confirmed</h3>
               <p className="text-xs mt-0.5 font-medium">
-                Aap ki nomination Admin ki taraf se Approved ho gayi hai. Aap ki party ka symbol aur ballot photo system aur ballot list par active hain.
+                Aap ki nomination Admin ki taraf se Approved ho gayi hai. Aap ki ballot image voting ballot aur Admin/SuperAdmin views par active hai.
               </p>
             </div>
           </div>
@@ -597,23 +591,22 @@ export default function CandidateNominationPage() {
             />
           </div>
 
-          {/* 7 & 8. Image Uploads: Party Symbol Image & Campaign Ballot Photo */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2 border-t border-[#c0c9bb]/60">
-            {/* Party Symbol Image */}
+          {/* 7. Ballot Image Upload (Profile Photo stays untouched) */}
+          <div className="pt-2 border-t border-[#c0c9bb]/60">
             <div className="space-y-2 bg-[#faf9f5] p-4 rounded-2xl border border-[#c0c9bb]">
               <label className="text-xs font-bold text-[#1b1c1a] flex items-center space-x-1.5">
                 <ImageIcon className="w-4 h-4 text-[#00450d]" />
-                <span>Party Symbol Image *</span>
+                <span>Ballot Image *</span>
               </label>
               <p className="text-[11px] text-[#717a6d]">
-                Upload your party symbol image. It will appear on the ballot, Admin, and SuperAdmin views.
+                Upload your ballot image (JPG, PNG, or WEBP). Yeh sirf voting ke waqt aur Admin/SuperAdmin views par show hogi — aap ki profile picture change nahi hogi.
               </p>
 
               {existingSymbolUrl && !symbolFile && (
                 <div className="p-2 border border-[#c0c9bb] rounded-xl flex items-center space-x-3 bg-white">
-                  <img src={resolveMediaUrl(existingSymbolUrl)} alt="Symbol" className="w-12 h-12 object-contain rounded-md" />
+                  <img src={resolveMediaUrl(existingSymbolUrl)} alt="Ballot Image" className="w-14 h-14 object-contain rounded-md" />
                   <div>
-                    <span className="text-[11px] text-[#00450d] font-bold block">Party Symbol Saved</span>
+                    <span className="text-[11px] text-[#00450d] font-bold block">Ballot Image Saved</span>
                     <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1.5 py-0.5 rounded font-bold">Uploaded</span>
                   </div>
                 </div>
@@ -624,36 +617,6 @@ export default function CandidateNominationPage() {
                   type="file"
                   accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   onChange={(e) => setSymbolFile(e.target.files[0])}
-                  className="w-full text-xs text-[#717a6d] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#00450d] file:text-white hover:file:bg-[#006017] cursor-pointer"
-                />
-              )}
-            </div>
-
-            {/* Campaign Ballot Photo */}
-            <div className="space-y-2 bg-[#faf9f5] p-4 rounded-2xl border border-[#c0c9bb]">
-              <label className="text-xs font-bold text-[#1b1c1a] flex items-center space-x-1.5">
-                <Upload className="w-4 h-4 text-[#00450d]" />
-                <span>Campaign / Ballot Photo *</span>
-              </label>
-              <p className="text-[11px] text-[#717a6d]">
-                Upload your photo for the voting ballot list across Admin, SuperAdmin, and Voter views.
-              </p>
-
-              {existingPhotoUrl && !photoFile && (
-                <div className="p-2 border border-[#c0c9bb] rounded-xl flex items-center space-x-3 bg-white">
-                  <img src={resolveMediaUrl(existingPhotoUrl)} alt="Ballot Photo" className="w-12 h-12 object-cover rounded-full border border-[#00450d]" />
-                  <div>
-                    <span className="text-[11px] text-[#00450d] font-bold block">Ballot Photo Saved</span>
-                    <span className="text-[9px] text-[#005312] bg-[#a0f399] px-1.5 py-0.5 rounded font-bold">Uploaded</span>
-                  </div>
-                </div>
-              )}
-
-              {!isLocked && !isDeadlinePassed && (
-                <input
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                  onChange={(e) => setPhotoFile(e.target.files[0])}
                   className="w-full text-xs text-[#717a6d] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#00450d] file:text-white hover:file:bg-[#006017] cursor-pointer"
                 />
               )}
