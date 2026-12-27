@@ -129,12 +129,12 @@ export default function UnifiedAuthHub() {
 
   const getSelectedDepartmentName = () => {
     const f = faculties.find((item) => String(item.id) === String(regForm.faculty_id));
-    return f ? formatDepartmentName(f.department_name || f.faculty_name) : 'Computer Science Department';
+    return f ? formatDepartmentName(f.department_name || f.faculty_name) : 'Not selected';
   };
 
   const getSelectedProgramName = () => {
     const p = departments.find((item) => String(item.id) === String(regForm.department_id));
-    return p ? (p.program_name || p.department_name) : 'BS Computer Science';
+    return p ? (p.program_name || p.department_name) : 'Not selected';
   };
 
   // Active Election & Registration Windows State (loaded dynamically from DB)
@@ -297,6 +297,8 @@ export default function UnifiedAuthHub() {
           router.push('/superadmin/dashboard');
         } else if (userRole === 'admin') {
           router.push('/admin/dashboard');
+        } else if (userRole === 'candidate') {
+          router.push('/candidate/profile');
         } else {
           router.push('/student/dashboard');
         }
@@ -423,6 +425,7 @@ export default function UnifiedAuthHub() {
   const handleProceedAsVoter = () => {
     setShowLowCgpaModal(false);
     setTargetRole('voter');
+    setViewMode('register-voter');
     triggerSendOtp();
   };
 
@@ -523,9 +526,19 @@ export default function UnifiedAuthHub() {
     setError('');
 
     try {
+      const resolvedRole = viewMode === 'register-candidate' ? 'candidate' : targetRole;
+      const selectedDeptId = regForm.faculty_id ? parseInt(regForm.faculty_id, 10) : null;
+      const selectedProgramId = regForm.department_id ? parseInt(regForm.department_id, 10) : null;
+      const selectedDeptObj = faculties.find((d) => String(d.id) === String(regForm.faculty_id));
+      const realFacultyId = selectedDeptObj?.faculty_id || null;
+
       const payload = {
         ...regForm,
-        user_role: targetRole,
+        faculty_id: realFacultyId,
+        department_id: selectedDeptId,
+        program_id: selectedProgramId,
+        ...(resolvedRole === 'candidate' && activeElection?.id ? { election_id: activeElection.id } : {}),
+        user_role: resolvedRole,
         face_encoding: faceData?.descriptor || null,
         photo_url: faceData?.image || null,
         otp_verification_token: otpVerificationToken,
@@ -536,7 +549,7 @@ export default function UnifiedAuthHub() {
       setOtpVerificationToken('');
       setRegForm((prev) => ({ ...prev, password: '' }));
       setShowProfileSummaryModal(false);
-      setSuccess(`${targetRole === 'candidate' ? 'Candidate' : 'Voter'} registered successfully! Please log in with your credentials.`);
+      setSuccess(`${resolvedRole === 'candidate' ? 'Candidate' : 'Voter'} registered successfully! Please log in with your credentials.`);
 
       // Switch to Login with username only (do NOT keep plaintext password in login state)
       setTimeout(() => {
@@ -705,6 +718,7 @@ export default function UnifiedAuthHub() {
                     return;
                   }
                   setTargetRole('voter');
+                  setRegForm((prev) => ({ ...prev, cgpa: '' }));
                   setViewMode('register-voter');
                 }}
                 className="p-6 border-2 border-[#E4E1D5] hover:border-[#2E7D32] bg-[#FBFAF6] hover:bg-[#A5D6A7]/20 rounded-2xl transition-all text-left group"
@@ -1681,12 +1695,12 @@ export default function UnifiedAuthHub() {
                   </div>
                   <div>
                     <span className="font-bold text-[#717a6d] block text-[10px] uppercase">Batch & Semester</span>
-                    <span className="font-bold text-[#1b1c1a]">{regForm.batch || '2022-2026'} ({regForm.semester || '6th'})</span>
+                    <span className="font-bold text-[#1b1c1a]">{regForm.batch || 'N/A'} ({regForm.semester || 'N/A'})</span>
                   </div>
                   <div>
                     <span className="font-bold text-[#717a6d] block text-[10px] uppercase">Registration Category</span>
                     <span className="font-extrabold text-[#005312] bg-[#a0f399] px-2 py-0.5 rounded uppercase text-[10px] inline-block">
-                      {targetRole}
+                      {viewMode === 'register-candidate' ? 'candidate' : targetRole}
                     </span>
                   </div>
                 </div>

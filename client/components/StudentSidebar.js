@@ -71,7 +71,7 @@ export default function StudentSidebar() {
         <div className="bg-[#a0f399]/20 border border-[#1b6d24]/20 rounded-xl p-3.5 text-xs space-y-2">
           <div className="flex items-center space-x-2 text-[#00450d] font-bold">
             <Shield className="w-4 h-4 text-[#1b6d24]" />
-            <span>Biometric Voter ID</span>
+            <span>{userRole === 'candidate' ? 'Candidate Biometric ID' : 'Biometric Voter ID'}</span>
           </div>
           <p className="text-[11px] text-[#41493e] leading-snug">
             Verified session active for election participation.

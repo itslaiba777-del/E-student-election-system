@@ -419,16 +419,27 @@ const registerStudent = async (req, res) => {
       return res.status(400).json({ message: 'User with this Email, CNIC, or Registration Number is already registered.' });
     }
 
-    // Resolve default faculty/department if not passed
-    let resolvedFacultyId = faculty_id;
-    let resolvedDeptId = department_id;
+    // Resolve real faculty/department (supports department_id directly so swapped IDs never persist)
+    let resolvedFacultyId = faculty_id ? parseInt(faculty_id, 10) : null;
+    let resolvedDeptId = department_id ? parseInt(department_id, 10) : null;
+    let resolvedProgramId = program_id ? parseInt(program_id, 10) : null;
+
+    if (resolvedDeptId) {
+      const deptLookup = await db.query(
+        'SELECT id, faculty_id FROM departments WHERE id = $1 LIMIT 1',
+        [resolvedDeptId]
+      );
+      if (deptLookup.rows && deptLookup.rows.length > 0 && deptLookup.rows[0].faculty_id) {
+        resolvedFacultyId = deptLookup.rows[0].faculty_id;
+      }
+    }
 
     if (!resolvedFacultyId || !resolvedDeptId) {
       const defaultDept = await db.query(
         `SELECT d.id as dept_id, d.faculty_id
          FROM departments d
-         JOIN faculties f ON d.faculty_id = f.id
-         WHERE f.university_id = $1 LIMIT 1`,
+         LEFT JOIN faculties f ON d.faculty_id = f.id
+         WHERE COALESCE(d.university_id, f.university_id) = $1 LIMIT 1`,
         [university_id]
       );
       if (defaultDept.rows.length > 0) {
@@ -501,13 +512,29 @@ const registerStudent = async (req, res) => {
     let newStudent = null;
 
     if (role === 'candidate') {
-      let electionId = 1;
-      try {
-        const elecRes = await db.query("SELECT id FROM elections WHERE status != 'archived' ORDER BY created_at DESC LIMIT 1");
-        if (elecRes.rows && elecRes.rows.length > 0) {
-          electionId = elecRes.rows[0].id;
+      let electionId = req.body.election_id ? parseInt(req.body.election_id, 10) : null;
+      if (!Number.isInteger(electionId) || electionId <= 0) electionId = null;
+      if (electionId) {
+        try {
+          const checkElec = await db.query("SELECT id FROM elections WHERE id = $1 AND status != 'archived'", [electionId]);
+          if (!checkElec.rows || checkElec.rows.length === 0) electionId = null;
+        } catch {
+          electionId = null;
         }
-      } catch (e) {}
+      }
+      if (!electionId) {
+        try {
+          const elecRes = await db.query(
+            `SELECT id FROM elections WHERE status != 'archived'
+             ORDER BY CASE WHEN status = 'active' THEN 0 WHEN status = 'upcoming' THEN 1 ELSE 2 END,
+                      created_at DESC
+             LIMIT 1`
+          );
+          if (elecRes.rows && elecRes.rows.length > 0) {
+            electionId = elecRes.rows[0].id;
+          }
+        } catch (e) {}
+      }
 
       const candSlogan = (req.body.slogan || req.body.party_slogan || '').trim() || null;
 
@@ -531,7 +558,7 @@ const registerStudent = async (req, res) => {
         university_id,
         resolvedFacultyId || 1,
         resolvedDeptId || 1,
-        program_id || null,
+        resolvedProgramId,
         batch || null,
         semester || null,
         cgpa ? parseFloat(cgpa) : null,
@@ -539,7 +566,7 @@ const registerStudent = async (req, res) => {
         symbol_url ? symbol_url.trim() : null,
         party_name ? party_name.trim() : 'Independent',
         manifesto ? manifesto.trim() : null,
-        electionId,
+        electionId || 1,
         typeof faceDescriptorToStore === 'object' ? JSON.stringify(faceDescriptorToStore) : faceDescriptorToStore || null,
         candSlogan,
       ];
@@ -568,7 +595,7 @@ const registerStudent = async (req, res) => {
         university_id,
         resolvedFacultyId || 1,
         resolvedDeptId || 1,
-        program_id || null,
+        resolvedProgramId,
         batch || null,
         semester || null,
         cgpa ? parseFloat(cgpa) : null,
