@@ -124,28 +124,18 @@ export default function AdminDashboardPage() {
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
-      const newProg = res.data?.program || {
-        id: Date.now(),
-        program_name: programForm.program_name,
-        program_code: programForm.program_code || 'PROG',
-        department_id: parseInt(programForm.department_id, 10),
-      };
+      const newProg = res.data?.program;
+      if (!newProg) {
+        throw new Error('Server did not return created program.');
+      }
 
       setPrograms((prev) => [...prev, newProg]);
       setProgramForm({ program_name: '', program_code: '', department_id: '' });
       setIsProgramModalOpen(false);
       alert(`✅ Degree Program '${newProg.program_name}' created successfully!`);
     } catch (err) {
-      const newProg = {
-        id: Date.now(),
-        program_name: programForm.program_name,
-        program_code: programForm.program_code || 'PROG',
-        department_id: parseInt(programForm.department_id, 10),
-      };
-      setPrograms((prev) => [...prev, newProg]);
-      setProgramForm({ program_name: '', program_code: '', department_id: '' });
-      setIsProgramModalOpen(false);
-      alert(`✅ Degree Program '${newProg.program_name}' created successfully!`);
+      console.error('Create program error:', err);
+      alert(`❌ ${err.response?.data?.message || err.message || 'Failed to save degree program to database.'}`);
     } finally {
       setSubmitting(false);
     }
@@ -220,22 +210,8 @@ export default function AdminDashboardPage() {
       await fetchLogsForElection(elec.id);
       alert(`Schedule updated successfully for '${elec.title}'! Log entry added.`);
     } catch (err) {
-      console.warn('Save schedule error:', err);
-      setElectionLogsMap((prev) => {
-        const existing = prev[elec.id] || [];
-        const newLog = {
-          id: Date.now(),
-          action_type: existing.length === 0 ? 'INITIAL_SCHEDULE' : 'SCHEDULE_UPDATED',
-          voting_start: elec.voting_start,
-          voting_end: elec.voting_end,
-          created_at: new Date().toISOString(),
-        };
-        return {
-          ...prev,
-          [elec.id]: [newLog, ...existing],
-        };
-      });
-      alert(`Schedule updated! Log entry added.`);
+      console.error('Save schedule error:', err);
+      alert(`❌ ${err.response?.data?.message || 'Failed to update schedule in database.'}`);
     } finally {
       setSubmitting(false);
     }
@@ -288,8 +264,8 @@ export default function AdminDashboardPage() {
       setIsStartElectionModalOpen(false);
       alert(`Election voting starting time configured & launched for '${selectedElectionForStart.title}'!`);
     } catch (err) {
-      console.warn('Start election error:', err);
-      setIsStartElectionModalOpen(false);
+      console.error('Start election error:', err);
+      alert(`❌ ${err.response?.data?.message || 'Failed to save voting schedule to database.'}`);
     } finally {
       setSubmitting(false);
     }
@@ -492,25 +468,18 @@ export default function AdminDashboardPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      const newDept = res.data?.department || {
-        id: Date.now(),
-        department_name: deptForm.department_name.trim(),
-        department_code: deptForm.department_code.trim().toUpperCase() || 'DEPT',
-      };
+      const newDept = res.data?.department;
+      if (!newDept) {
+        throw new Error('Server did not return created department.');
+      }
 
       setDepartments((prev) => [newDept, ...prev]);
       setDeptForm({ department_name: '', department_code: '' });
       setIsDeptModalOpen(false);
-      alert(`Department '${newDept.department_name}' created successfully!`);
+      alert(`✅ Department '${newDept.department_name}' created successfully!`);
     } catch (err) {
-      console.warn('Department create error:', err);
-      const newDept = {
-        id: Date.now(),
-        department_name: deptForm.department_name.trim(),
-        department_code: deptForm.department_code.trim().toUpperCase() || 'DEPT',
-      };
-      setDepartments((prev) => [newDept, ...prev]);
-      setIsDeptModalOpen(false);
+      console.error('Department create error:', err);
+      alert(`❌ ${err.response?.data?.message || err.message || 'Failed to save department to database.'}`);
     } finally {
       setSubmitting(false);
     }
@@ -530,9 +499,8 @@ export default function AdminDashboardPage() {
       setPrograms((prev) => prev.filter((p) => p.department_id !== deptId));
       alert(`Department '${deptName}' deleted successfully.`);
     } catch (err) {
-      setDepartments((prev) => prev.filter((d) => d.id !== deptId));
-      setPrograms((prev) => prev.filter((p) => p.department_id !== deptId));
-      alert(`Department '${deptName}' deleted successfully.`);
+      console.error('Delete department error:', err);
+      alert(`❌ ${err.response?.data?.message || 'Failed to delete department from database.'}`);
     }
   };
 
@@ -549,8 +517,8 @@ export default function AdminDashboardPage() {
       setPrograms((prev) => prev.filter((p) => p.id !== progId));
       alert(`Degree Program '${progName}' deleted successfully.`);
     } catch (err) {
-      setPrograms((prev) => prev.filter((p) => p.id !== progId));
-      alert(`Degree Program '${progName}' deleted successfully.`);
+      console.error('Delete program error:', err);
+      alert(`❌ ${err.response?.data?.message || 'Failed to delete degree program from database.'}`);
     }
   };
 
@@ -565,24 +533,17 @@ export default function AdminDashboardPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      const newElec = res.data?.election || {
-        id: Date.now(),
-        ...electionForm,
-        calculated_status: 'upcoming',
-      };
+      const newElec = res.data?.election;
+      if (!newElec) {
+        throw new Error('Server did not return created election.');
+      }
 
       setElections((prev) => [newElec, ...prev]);
       setIsElectionModalOpen(false);
-      alert(`Election '${newElec.title}' created with separate Candidate & Voter registration deadlines!`);
+      alert(`✅ Election '${newElec.title}' created and saved to database!`);
     } catch (err) {
-      console.warn('Election create error:', err);
-      const newElec = {
-        id: Date.now(),
-        ...electionForm,
-        calculated_status: 'upcoming',
-      };
-      setElections((prev) => [newElec, ...prev]);
-      setIsElectionModalOpen(false);
+      console.error('Election create error:', err);
+      alert(`❌ ${err.response?.data?.message || err.message || 'Failed to save election to database.'}`);
     } finally {
       setSubmitting(false);
     }

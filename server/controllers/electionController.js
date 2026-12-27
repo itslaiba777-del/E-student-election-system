@@ -61,6 +61,12 @@ const createElection = async (req, res) => {
       return res.status(400).json({ message: 'Title and candidate registration dates are required.' });
     }
 
+    const candStartMs = parseValidDateMs(candidate_apply_start);
+    const candEndMs = parseValidDateMs(candidate_apply_end);
+    if (candStartMs === null || candEndMs === null) {
+      return res.status(400).json({ message: 'Invalid candidate registration start or end date.' });
+    }
+
     const startMs = parseValidDateMs(voting_start);
     const endMs = parseValidDateMs(voting_end);
     if ((voting_start && startMs === null) || (voting_end && endMs === null)) {
@@ -85,6 +91,8 @@ const createElection = async (req, res) => {
       ? rawScope
       : 'university-wide';
 
+    const resolvedUniId = req.user?.university_id || parsePositiveInt(university_id) || 1;
+    const parsedDeptId = parsePositiveInt(department_id);
     const parsedSeats = total_seats != null && total_seats !== '' ? parseInt(total_seats, 10) : 20;
     const parsedSem = min_semester != null && min_semester !== '' ? parseInt(min_semester, 10) : 3;
     const parsedCgpa = min_cgpa_criteria != null && min_cgpa_criteria !== '' ? parseFloat(min_cgpa_criteria) : 3.0;
@@ -103,10 +111,10 @@ const createElection = async (req, res) => {
       title.trim(),
       position_title ? position_title.trim() : 'President',
       parsedSeats,
-      university_id || 1,
+      resolvedUniId,
       normalizedScope,
       scope_type || 'all_departments',
-      department_id || null,
+      parsedDeptId,
       parsedSem,
       parsedCgpa,
       terms_and_conditions || 'Candidates must be active students with clean disciplinary record.',

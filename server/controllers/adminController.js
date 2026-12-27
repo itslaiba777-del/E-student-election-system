@@ -200,12 +200,29 @@ const createDepartment = async (req, res) => {
       ? department_code.trim().toUpperCase()
       : department_name.trim().substring(0, 4).toUpperCase();
     const uniId = req.adminScope?.university_id || parsePositiveInt(university_id) || 1;
-    const facId = parsePositiveInt(faculty_id) || null;
+    let facId = parsePositiveInt(faculty_id);
+
+    // Ensure a valid faculty_id exists for this university (keeps FK constraints intact on fresh DBs)
+    if (!facId) {
+      const facRes = await db.query(
+        'SELECT id FROM faculties WHERE university_id = $1 ORDER BY id ASC LIMIT 1',
+        [uniId]
+      );
+      if (facRes.rows && facRes.rows.length > 0) {
+        facId = facRes.rows[0].id;
+      } else {
+        const createdFac = await db.query(
+          'INSERT INTO faculties (faculty_name, university_id) VALUES ($1, $2) RETURNING id',
+          ['General Faculty', uniId]
+        );
+        facId = createdFac.rows?.[0]?.id || null;
+      }
+    }
 
     const result = await db.query(
-      `INSERT INTO departments (university_id, department_name, department_code${facId ? ', faculty_id' : ''})
-       VALUES ($1, $2, $3${facId ? ', $4' : ''}) RETURNING *`,
-      facId ? [uniId, department_name.trim(), code, facId] : [uniId, department_name.trim(), code]
+      `INSERT INTO departments (university_id, department_name, department_code, faculty_id)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [uniId, department_name.trim(), code, facId]
     );
 
     return res.status(201).json({

@@ -63,7 +63,7 @@ export default function SuperAdminManageAdminsPage() {
     email: '',
     password: '',
     university_id: 1,
-    level: 'department',
+    level: 'university',
     faculty_id: '',
     department_id: '',
     permissions: {
@@ -108,7 +108,7 @@ export default function SuperAdminManageAdminsPage() {
       email: '',
       password: '',
       university_id: 1,
-      level: 'department',
+      level: 'university',
       faculty_id: '',
       department_id: '',
       permissions: {

@@ -73,15 +73,22 @@ const initDb = async () => {
 
     // Keep departments & programs clean (do not auto-seed placeholder records on startup)
 
-    // 3. Ensure elections table has position, scope, CGPA limit, Terms, and Voter Register End columns
+    // Ensure elections table columns exist and allow scheduling voting times after creation
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS position_title VARCHAR(255) DEFAULT 'President'`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS scope_type VARCHAR(50) DEFAULT 'all_departments'`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS department_id INT`);
+    await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS min_semester INT DEFAULT 3`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS min_cgpa_criteria NUMERIC(3,2) DEFAULT 3.00`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS terms_and_conditions TEXT`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS total_seats INT DEFAULT 1`);
+    await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS voter_register_start TIMESTAMP WITH TIME ZONE`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS voter_register_end TIMESTAMP WITH TIME ZONE`);
     await db.query(`ALTER TABLE elections ADD COLUMN IF NOT EXISTS results_submitted BOOLEAN DEFAULT false`);
+    await db.query(`ALTER TABLE elections ALTER COLUMN voting_start DROP NOT NULL`);
+    await db.query(`ALTER TABLE elections ALTER COLUMN voting_end DROP NOT NULL`);
+    await db.query(`ALTER TABLE departments ADD COLUMN IF NOT EXISTS university_id INT DEFAULT 1`);
+    await db.query(`ALTER TABLE departments ADD COLUMN IF NOT EXISTS department_code VARCHAR(50)`);
+    await db.query(`ALTER TABLE departments ALTER COLUMN faculty_id DROP NOT NULL`);
 
     // 4. Ensure default SuperAdmin exists (Username: superadmin, Password: superadmin123)
     const superCheck = await db.query("SELECT * FROM superadmins WHERE email = 'superadmin@system.com' OR name = 'superadmin'");

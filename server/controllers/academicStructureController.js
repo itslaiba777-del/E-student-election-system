@@ -90,15 +90,31 @@ const getDepartmentsByFaculty = async (req, res) => {
 
 const createDepartment = async (req, res) => {
   try {
-    const { department_name, name, faculty_id } = req.body || {};
+    const { department_name, name, faculty_id, university_id } = req.body || {};
     const dName = (department_name || name || '').trim();
     if (!dName) {
       return res.status(400).json({ message: 'Department name is required.' });
     }
-    const facId = parsePositiveInt(faculty_id) || 1;
+    const uniId = parsePositiveInt(university_id) || req.user?.university_id || 1;
+    let facId = parsePositiveInt(faculty_id);
+    if (!facId) {
+      const facRes = await db.query(
+        'SELECT id FROM faculties WHERE university_id = $1 ORDER BY id ASC LIMIT 1',
+        [uniId]
+      );
+      if (facRes.rows && facRes.rows.length > 0) {
+        facId = facRes.rows[0].id;
+      } else {
+        const createdFac = await db.query(
+          'INSERT INTO faculties (faculty_name, university_id) VALUES ($1, $2) RETURNING id',
+          ['General Faculty', uniId]
+        );
+        facId = createdFac.rows?.[0]?.id || null;
+      }
+    }
     const result = await db.query(
-      'INSERT INTO departments (department_name, faculty_id) VALUES ($1, $2) RETURNING *',
-      [dName, facId]
+      'INSERT INTO departments (department_name, faculty_id, university_id) VALUES ($1, $2, $3) RETURNING *',
+      [dName, facId, uniId]
     );
     return res.status(201).json({ message: 'Department created.', department: result.rows[0] });
   } catch (error) {
