@@ -147,7 +147,7 @@ export default function SuperAdminUniversitiesPage() {
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!isValidRegistrationPattern(formData.registration_number_pattern)) {
-      alert('Invalid pattern! Sirf A (alphabet), 0 (number), aur separators (- / _ . space) use karein — jaise AA00-AAA-000.');
+      alert('Invalid pattern! Use only A (letter), 0 (number), and separators (- / _ . space) — for example AA00-AAA-000.');
       return;
     }
     setProcessing(true);

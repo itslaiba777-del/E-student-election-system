@@ -148,7 +148,7 @@ export default function CandidateNominationPage() {
     setConverting(true);
     try {
       await candidateAPI.convertToVoter();
-      alert('Aap ki profile standard Voter profile mein convert ho gayi hai. Logging out...');
+      alert('Your profile has been converted to a standard Voter account. Logging out...');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       sessionStorage.clear();
@@ -260,8 +260,8 @@ export default function CandidateNominationPage() {
                   </div>
                   <h3 className="text-xl font-extrabold text-[#00450d]">Candidate Nomination APPROVED! 🎉</h3>
                   <p className="text-xs text-[#41493e] leading-relaxed">
-                    Mubarak Ho! Aap ki candidate nomination Admin ki taraf se <strong className="text-[#005312]">APPROVED</strong> ho gayi hai.
-                    Aap ka portal status change ho kar <strong className="text-[#005312]">"Approved Candidate"</strong> ho gaya hai. Aap ki ballot image system aur voting ballot par active hai.
+                    Congratulations! Your candidate nomination has been <strong className="text-[#005312]">APPROVED</strong> by the Admin.
+                    Your portal status has been updated to <strong className="text-[#005312]">"Approved Candidate"</strong>. Your ballot image is now active in the system and on the voting ballot.
                   </p>
                   <button
                     onClick={() => setShowStatusModal(false)}
@@ -279,8 +279,8 @@ export default function CandidateNominationPage() {
                   </div>
                   <h3 className="text-xl font-extrabold text-[#ba1a1a]">Nomination REJECTED ❌</h3>
                   <p className="text-xs text-[#41493e] leading-relaxed">
-                    Aap ki candidate nomination Admin ki taraf se <strong className="text-[#ba1a1a]">REJECTED</strong> ho gayi hai.
-                    Reason jannay ke liye university administration se contact karain. Aap ki candidate profile freeze kar di gayi hai.
+                    Your candidate nomination has been <strong className="text-[#ba1a1a]">REJECTED</strong> by the Admin.
+                    Please contact the university administration for details. Your candidate profile has been frozen.
                   </p>
                   <button
                     onClick={() => setShowStatusModal(false)}
@@ -298,8 +298,8 @@ export default function CandidateNominationPage() {
                   </div>
                   <h3 className="text-xl font-extrabold text-[#8a3b00]">Action Required: Re-upload Details ⚠️</h3>
                   <p className="text-xs text-[#41493e] leading-relaxed">
-                    Admin ne aap ko profile details <strong className="text-[#8a3b00]">UPDATE / RE-UPLOAD</strong> karne ka option diya hai.
-                    Pehlay university administration se contact karain. Aap ka registration form unlock kar ke clear kar diya gaya hai. Apni fresh details enter kar ke upload karain.
+                    The Admin has allowed you to <strong className="text-[#8a3b00]">UPDATE / RE-UPLOAD</strong> your profile details.
+                    Please contact the university administration first. Your form has been unlocked and cleared so you can enter and upload fresh details.
                   </p>
                   <button
                     onClick={() => setShowStatusModal(false)}
@@ -366,7 +366,7 @@ export default function CandidateNominationPage() {
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider">Approved Candidate Status Confirmed</h3>
               <p className="text-xs mt-0.5 font-medium">
-                Aap ki nomination Admin ki taraf se Approved ho gayi hai. Aap ki ballot image voting ballot aur Admin/SuperAdmin views par active hai.
+                Your nomination has been approved by the Admin. Your ballot image is now active on the voting ballot and in Admin/SuperAdmin views.
               </p>
             </div>
           </div>
@@ -377,7 +377,7 @@ export default function CandidateNominationPage() {
               <div>
                 <h3 className="text-sm font-black uppercase tracking-wider">Candidate Profile Frozen — Nomination Rejected</h3>
                 <p className="text-xs mt-1 font-semibold leading-relaxed">
-                  Aap ki candidate nomination Admin dwara REJECT kar di gayi hai. Reason ke liye University Administration se contact karain.
+                  Your candidate nomination has been rejected by the Admin. Please contact the university administration for the reason.
                 </p>
               </div>
             </div>
@@ -415,7 +415,7 @@ export default function CandidateNominationPage() {
             <div>
               <h3 className="text-xs font-black uppercase tracking-wider">Re-upload Details Requested</h3>
               <p className="text-xs mt-0.5 font-medium">
-                Admin ne aap ko candidate info update / re-upload ka option diya hai. Form unlock ho chuka hai, pehlay uni administration se confirm kar ke sari details enter kar ke dobara upload karain.
+                The Admin has requested that you update and re-upload your candidate information. The form is now unlocked — please confirm with the university administration, enter all details, and upload again.
               </p>
             </div>
           </div>
@@ -466,7 +466,7 @@ export default function CandidateNominationPage() {
             </select>
             {candidateId && (
               <p className="text-[11px] text-[#717a6d]">
-                Aap ki registered election locked hai — candidate details isi election ke liye submit hongi.
+                Your registered election is locked — candidate details will be submitted for this election only.
               </p>
             )}
           </div>
@@ -580,7 +580,7 @@ export default function CandidateNominationPage() {
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#1b1c1a] flex items-center space-x-1.5">
               <Award className="w-4 h-4 text-[#00450d]" />
-              <span>Pichla Experience ya Achievements (Optional)</span>
+              <span>Previous Experience or Achievements (Optional)</span>
             </label>
             <textarea
               rows={2}
@@ -600,7 +600,7 @@ export default function CandidateNominationPage() {
                 <span>Ballot Image *</span>
               </label>
               <p className="text-[11px] text-[#717a6d]">
-                Upload your ballot image (JPG, PNG, or WEBP). Yeh sirf voting ke waqt aur Admin/SuperAdmin views par show hogi — aap ki profile picture change nahi hogi.
+                Upload your ballot image (JPG, PNG, or WEBP). This image is shown only during voting and in Admin/SuperAdmin views — your profile picture will not change.
               </p>
 
               {existingSymbolUrl && !symbolFile && (

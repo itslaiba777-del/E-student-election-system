@@ -1305,10 +1305,10 @@ export default function UnifiedAuthHub() {
             </div>
             <h3 className="text-lg font-bold text-[#2C2C2C]">Candidate Eligibility Notice</h3>
             <p className="text-xs text-[#6B6B60] mt-2 leading-relaxed">
-              Aap election candidate ke liye eligible nahi hain kyun ke aapka criteria (Semester: <strong>{regForm.semester || 'N/A'}</strong>, CGPA: <strong>{regForm.cgpa || '0'}</strong>) required minimum limit (
+              You are not eligible to run as a candidate because your academic details (Semester: <strong>{regForm.semester || 'N/A'}</strong>, CGPA: <strong>{regForm.cgpa || '0'}</strong>) do not meet the required minimum criteria (
               {minSemLimit !== null && minSemLimit > 0 ? <><strong>Semester {minSemLimit}</strong> &amp; </> : null}
               <strong>{minCgpaLimit !== null ? `${minCgpaLimit} CGPA` : '0 CGPA'}</strong>
-              ) ko meet nahi kar raha.
+              ).
             </p>
             
             <div className="mt-6 pt-4 border-t border-[#E4E1D5] space-y-2">

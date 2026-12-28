@@ -292,8 +292,8 @@ export default function SuperAdminSettingsPage() {
               <div className="p-3 bg-[#faf9f5] border border-[#c0c9bb] rounded-xl space-y-2 text-[11px]">
                 <p className="text-[#41493e]">
                   <strong>Easy Format:</strong> <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">A</code> = Alphabet (letter),{' '}
-                  <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">0</code> = Number (digit), aur separators (<code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">-</code>, <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">/</code>, <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">_</code>).
-                  Example: <code className="font-bold text-[#00450d]">AA00-AAA-000</code> ya <code className="font-bold text-[#00450d]">0000-AA-000</code>.
+                  <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">0</code> = Number (digit), and separators (<code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">-</code>, <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">/</code>, <code className="bg-white px-1 py-0.5 rounded border border-[#c0c9bb]">_</code>).
+                  Example: <code className="font-bold text-[#00450d]">AA00-AAA-000</code> or <code className="font-bold text-[#00450d]">0000-AA-000</code>.
                 </p>
                 {isValidRegistrationPattern(form.registration_number_pattern) ? (
                   <div className="flex flex-wrap items-center gap-3 text-[11px]">
@@ -310,7 +310,7 @@ export default function SuperAdminSettingsPage() {
                   </div>
                 ) : (
                   <p className="text-[#ba1a1a] font-bold">
-                    Invalid pattern! Sirf A (letter), 0 (number), aur separators (- / _ . space) use karein — ya ^ se start hone wala regex likhein.
+                    Invalid pattern! Use only A (letter), 0 (number), and separators (- / _ . space) — or enter a regex starting with ^.
                   </p>
                 )}
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
@@ -331,7 +331,7 @@ export default function SuperAdminSettingsPage() {
                     >
                       {validateRegistrationNumber(sampleRegTest, form.registration_number_pattern)
                         ? '✓ Pattern Match'
-                        : '✗ Reject Hoga'}
+                        : '✗ Does Not Match'}
                     </span>
                   )}
                 </div>

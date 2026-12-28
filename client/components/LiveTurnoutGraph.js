@@ -8,7 +8,6 @@ import {
   Vote,
   RefreshCw,
   AlertCircle,
-  Lock,
 } from 'lucide-react';
 import { electionAPI } from '../lib/api';
 
@@ -115,6 +114,7 @@ export default function LiveTurnoutGraph() {
   const isUpcoming = status === 'upcoming';
   const isClosed = status === 'closed';
   const hasElection = Boolean(data?.has_election);
+  const isStandby = !hasElection || isUpcoming;
 
   const selectedElec = data?.selected_election || null;
   const elections = data?.elections || [];
@@ -205,7 +205,7 @@ export default function LiveTurnoutGraph() {
                       : ` • Ends in ${formatCountdown(countdownMs)}`
                     : ''
                 }`
-              : 'Ye graph tab active hota hai jab kisi election ki polling start hoti hai.'}
+              : 'This graph becomes active once polling starts for an election.'}
           </p>
         </div>
 
@@ -252,28 +252,6 @@ export default function LiveTurnoutGraph() {
         <div className="py-14 text-center text-xs font-semibold text-[#717a6d]">
           Loading live polling turnout...
         </div>
-      ) : !hasElection || isUpcoming ? (
-        <div className="bg-[#faf9f5] border-2 border-dashed border-[#c0c9bb] rounded-2xl p-10 text-center space-y-3">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#efeeea] flex items-center justify-center text-[#00450d]">
-            {isUpcoming ? <Clock className="w-7 h-7" /> : <Lock className="w-7 h-7 text-[#717a6d]" />}
-          </div>
-          <h4 className="text-sm font-extrabold text-[#1b1c1a]">
-            {isUpcoming
-              ? 'Polling Abhi Start Nahi Hui — Graph Standby Mode Mein Hai'
-              : 'Koi Active Election Schedule Nahi Hai'}
-          </h4>
-          <p className="text-xs text-[#717a6d] max-w-md mx-auto leading-relaxed">
-            {isUpcoming && startMs
-              ? `Polling ${new Date(startMs).toLocaleString()} par start hogi (${formatCountdown(countdownMs)} baqi). Polling start hote hi ye live turnout graph automatically active ho kar har 5 seconds baad update hoga.`
-              : 'Jab koi election create aur polling start hogi, ye graph automatically live voter turnout percentage dikhana shuru kar dega.'}
-          </p>
-          {isUpcoming && (
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-[#c0c9bb] text-xs font-bold text-[#1b1c1a]">
-              <Users className="w-4 h-4 text-[#00450d]" />
-              <span>Eligible Registered Voters: {eligible}</span>
-            </div>
-          )}
-        </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           {/* Left: Radial Percentage Gauge & Counts */}
@@ -288,26 +266,39 @@ export default function LiveTurnoutGraph() {
                   stroke="#e3e2df"
                   strokeWidth="12"
                 />
-                <circle
-                  cx="70"
-                  cy="70"
-                  r={radius}
-                  fill="none"
-                  stroke={isLive ? '#00450d' : '#41493e'}
-                  strokeWidth="12"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
-                  className="transition-all duration-700 ease-out"
-                />
+                {!isStandby && (
+                  <circle
+                    cx="70"
+                    cy="70"
+                    r={radius}
+                    fill="none"
+                    stroke={isLive ? '#00450d' : '#41493e'}
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
+                    className="transition-all duration-700 ease-out"
+                  />
+                )}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-2xl font-black text-[#00450d] leading-none">
-                  {clampedPct.toFixed(1)}%
-                </span>
-                <span className="text-[10px] font-bold text-[#717a6d] uppercase mt-1">
-                  Votes Cast
-                </span>
+                {isStandby ? (
+                  <>
+                    <span className="text-xl font-black text-[#717a6d] leading-none">—</span>
+                    <span className="text-[10px] font-bold text-[#717a6d] uppercase mt-1">
+                      Standby
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-2xl font-black text-[#00450d] leading-none">
+                      {clampedPct.toFixed(1)}%
+                    </span>
+                    <span className="text-[10px] font-bold text-[#717a6d] uppercase mt-1">
+                      Votes Cast
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -315,15 +306,17 @@ export default function LiveTurnoutGraph() {
             <div className="w-full space-y-1.5">
               <div className="flex justify-between text-[11px] font-bold text-[#41493e]">
                 <span>Turnout Progress</span>
-                <span>{votesCast} / {eligible}</span>
+                <span>{isStandby ? '—' : `${votesCast} / ${eligible}`}</span>
               </div>
               <div className="w-full h-2.5 bg-[#e3e2df] rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-700 ${
-                    isLive ? 'bg-gradient-to-r from-[#00450d] to-[#2e9e44]' : 'bg-[#41493e]'
-                  }`}
-                  style={{ width: `${clampedPct}%` }}
-                />
+                {!isStandby && (
+                  <div
+                    className={`h-full rounded-full transition-all duration-700 ${
+                      isLive ? 'bg-gradient-to-r from-[#00450d] to-[#2e9e44]' : 'bg-[#41493e]'
+                    }`}
+                    style={{ width: `${clampedPct}%` }}
+                  />
+                )}
               </div>
             </div>
 
@@ -331,30 +324,36 @@ export default function LiveTurnoutGraph() {
             <div className="w-full grid grid-cols-3 gap-2 text-center">
               <div className="bg-white border border-[#c0c9bb] rounded-xl p-2">
                 <span className="text-[9px] font-bold text-[#717a6d] uppercase block">Voted</span>
-                <span className="text-sm font-black text-[#00450d]">{votesCast}</span>
+                <span className="text-sm font-black text-[#00450d]">{isStandby ? '—' : votesCast}</span>
               </div>
               <div className="bg-white border border-[#c0c9bb] rounded-xl p-2">
                 <span className="text-[9px] font-bold text-[#717a6d] uppercase block">Remaining</span>
-                <span className="text-sm font-black text-[#7c5300]">{remaining}</span>
+                <span className="text-sm font-black text-[#7c5300]">{isStandby ? '—' : remaining}</span>
               </div>
               <div className="bg-white border border-[#c0c9bb] rounded-xl p-2">
                 <span className="text-[9px] font-bold text-[#717a6d] uppercase block">Eligible</span>
-                <span className="text-sm font-black text-[#1b1c1a]">{eligible}</span>
+                <span className="text-sm font-black text-[#1b1c1a]">{isStandby ? '—' : eligible}</span>
               </div>
             </div>
           </div>
 
-          {/* Right: Cumulative Live Area/Line Graph */}
+          {/* Right: Cumulative Live Area/Line Graph (Empty Grid in Standby) */}
           <div className="lg:col-span-8 bg-[#faf9f5] border border-[#c0c9bb]/80 rounded-2xl p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 px-1">
               <span className="text-xs font-extrabold text-[#00450d] flex items-center gap-1.5">
                 <Vote className="w-4 h-4" />
                 <span>Cumulative Voting Percentage Over Time</span>
               </span>
-              {lastUpdated && (
+              {!isStandby && lastUpdated && (
                 <span className="text-[10px] font-semibold text-[#717a6d]">
                   {isLive ? 'Auto-updating every 5s • ' : ''}
                   Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </span>
+              )}
+              {isStandby && isUpcoming && startMs && (
+                <span className="text-[10px] font-bold text-[#7c5300] flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  <span>Starts in {formatCountdown(countdownMs)}</span>
                 </span>
               )}
             </div>
@@ -372,11 +371,28 @@ export default function LiveTurnoutGraph() {
                   </linearGradient>
                 </defs>
 
+                {/* Vertical Gridlines (Graph Grid) */}
+                {[0, 1, 2, 3, 4, 5, 6].map((col) => {
+                  const x = padL + (col / 6) * plotW;
+                  return (
+                    <line
+                      key={`v-${col}`}
+                      x1={x}
+                      x2={x}
+                      y1={padT}
+                      y2={padT + plotH}
+                      stroke="#d8dad5"
+                      strokeDasharray={col === 0 ? undefined : '4 4'}
+                      strokeWidth="1"
+                    />
+                  );
+                })}
+
                 {/* Horizontal Y-Axis Gridlines */}
                 {[0, 25, 50, 75, 100].map((tick) => {
                   const y = padT + plotH - (tick / 100) * plotH;
                   return (
-                    <g key={tick}>
+                    <g key={`h-${tick}`}>
                       <line
                         x1={padL}
                         x2={chartW - padR}
@@ -386,23 +402,25 @@ export default function LiveTurnoutGraph() {
                         strokeDasharray={tick === 0 ? undefined : '4 4'}
                         strokeWidth="1"
                       />
-                      <text
-                        x={padL - 8}
-                        y={y + 3.5}
-                        textAnchor="end"
-                        fontSize="10"
-                        fontWeight="700"
-                        fill="#717a6d"
-                      >
-                        {tick}%
-                      </text>
+                      {!isStandby && (
+                        <text
+                          x={padL - 8}
+                          y={y + 3.5}
+                          textAnchor="end"
+                          fontSize="10"
+                          fontWeight="700"
+                          fill="#717a6d"
+                        >
+                          {tick}%
+                        </text>
+                      )}
                     </g>
                   );
                 })}
 
-                {/* Area Fill & Line */}
-                {areaPath && <path d={areaPath} fill="url(#liveTurnoutGrad)" />}
-                {linePath && (
+                {/* Area Fill, Line, Labels & Interactive Dots (ONLY when Live/Closed) */}
+                {!isStandby && areaPath && <path d={areaPath} fill="url(#liveTurnoutGrad)" />}
+                {!isStandby && linePath && (
                   <path
                     d={linePath}
                     fill="none"
@@ -413,61 +431,76 @@ export default function LiveTurnoutGraph() {
                   />
                 )}
 
-                {/* X-axis Labels */}
-                {points.map((pt, idx) => {
-                  const showLabel = idx === 0 || idx === points.length - 1 || idx % 2 === 0;
-                  if (!showLabel) return null;
-                  return (
-                    <text
-                      key={`lbl-${idx}`}
-                      x={pt.x}
-                      y={chartH - 10}
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fontWeight="700"
-                      fill="#717a6d"
-                    >
-                      {pt.label}
-                    </text>
-                  );
-                })}
+                {!isStandby &&
+                  points.map((pt, idx) => {
+                    const showLabel = idx === 0 || idx === points.length - 1 || idx % 2 === 0;
+                    if (!showLabel) return null;
+                    return (
+                      <text
+                        key={`lbl-${idx}`}
+                        x={pt.x}
+                        y={chartH - 10}
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fontWeight="700"
+                        fill="#717a6d"
+                      >
+                        {pt.label}
+                      </text>
+                    );
+                  })}
 
-                {/* Interactive Dots */}
-                {points.map((pt, idx) => {
-                  const isLast = idx === points.length - 1;
-                  const isHovered = hoveredIdx === idx;
-                  return (
-                    <g
-                      key={`pt-${idx}`}
-                      className="cursor-pointer"
-                      onMouseEnter={() => setHoveredIdx(idx)}
-                    >
-                      <circle cx={pt.x} cy={pt.y} r="10" fill="transparent" />
-                      {isLive && isLast && (
+                {!isStandby &&
+                  points.map((pt, idx) => {
+                    const isLast = idx === points.length - 1;
+                    const isHovered = hoveredIdx === idx;
+                    return (
+                      <g
+                        key={`pt-${idx}`}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredIdx(idx)}
+                      >
+                        <circle cx={pt.x} cy={pt.y} r="10" fill="transparent" />
+                        {isLive && isLast && (
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r="8"
+                            fill="#a0f399"
+                            opacity="0.7"
+                            className="animate-ping"
+                            style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+                          />
+                        )}
                         <circle
                           cx={pt.x}
                           cy={pt.y}
-                          r="8"
-                          fill="#a0f399"
-                          opacity="0.7"
-                          className="animate-ping"
-                          style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+                          r={isHovered || isLast ? 5 : 3.5}
+                          fill={isLive ? '#00450d' : '#41493e'}
+                          stroke="#ffffff"
+                          strokeWidth="2"
                         />
-                      )}
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={isHovered || isLast ? 5 : 3.5}
-                        fill={isLive ? '#00450d' : '#41493e'}
-                        stroke="#ffffff"
-                        strokeWidth="2"
-                      />
-                    </g>
-                  );
-                })}
+                      </g>
+                    );
+                  })}
               </svg>
 
-              {hoveredPoint && (
+              {isStandby && (
+                <div className="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
+                  <div className="bg-white/90 border border-[#c0c9bb] rounded-2xl px-5 py-3 shadow-xs text-center max-w-md space-y-1">
+                    <p className="text-xs font-extrabold text-[#1b1c1a] leading-relaxed">
+                      Once voting begins, this graph will automatically update and move as votes are cast.
+                    </p>
+                    {isUpcoming && startMs && (
+                      <p className="text-[11px] font-semibold text-[#7c5300]">
+                        Polling start time: {new Date(startMs).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {!isStandby && hoveredPoint && (
                 <div
                   className="absolute top-2 right-3 bg-[#1b1c1a] text-white text-[11px] px-3 py-1.5 rounded-xl shadow-md pointer-events-none"
                 >

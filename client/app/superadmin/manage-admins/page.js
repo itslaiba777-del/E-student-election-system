@@ -607,7 +607,7 @@ export default function SuperAdminManageAdminsPage() {
         isOpen={isDeleteModalOpen}
         iconType="warning"
         heading="Delete Admin Profile?"
-        description={`Kya aap waqai admin '${deletingAdmin?.name || deletingAdmin?.email || ''}' ko delete karna chahte hain? Confirm karne par ye profile database se permanently delete ho jayega.`}
+        description={`Are you sure you want to delete admin '${deletingAdmin?.name || deletingAdmin?.email || ''}'? Confirming will permanently remove this profile from the database.`}
         confirmLabel={processing ? 'Deleting...' : 'Yes, Delete Admin'}
         confirmButtonStyle="destructive"
         onConfirm={handleConfirmDeleteAdmin}

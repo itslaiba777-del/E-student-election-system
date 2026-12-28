@@ -929,7 +929,7 @@ export default function AdminDashboardPage() {
                 <Building2 className="w-12 h-12 text-[#717a6d] mx-auto opacity-50" />
                 <h3 className="text-base font-bold text-[#1b1c1a]">No Departments Available</h3>
                 <p className="text-xs text-[#717a6d] max-w-md mx-auto">
-                  Abhi tak koi department create nahi hua. Upper <strong>'+ Add Department'</strong> button par click karke naya department add karein.
+                  No departments have been created yet. Click the <strong>'+ Add Department'</strong> button above to create a new department.
                 </p>
                 <button
                   onClick={() => setIsDeptModalOpen(true)}
@@ -1118,7 +1118,7 @@ export default function AdminDashboardPage() {
                 <Building2 className="w-12 h-12 text-[#717a6d] mx-auto opacity-50" />
                 <h3 className="text-base font-bold text-[#1b1c1a]">No Created Elections Available</h3>
                 <p className="text-xs text-[#717a6d] max-w-md mx-auto">
-                  Jab tak Admin election create nahi karega, yahan koi election card show nahi hoga. Pehle <strong>'Elections List & Deadlines'</strong> mein ja kar election create karein.
+                  No election cards will appear here until an Admin creates an election. Go to <strong>'Elections List & Deadlines'</strong> first to create an election.
                 </p>
               </div>
             ) : (
@@ -1298,7 +1298,7 @@ export default function AdminDashboardPage() {
                 <Vote className="w-12 h-12 text-[#717a6d] mx-auto opacity-50" />
                 <h3 className="text-base font-bold text-[#1b1c1a]">No Elections Available to Start</h3>
                 <p className="text-xs text-[#717a6d] max-w-md mx-auto">
-                  Jab tak Admin election create nahi karega, yahan koi election card show nahi hoga. Pehle <strong>'Elections List & Deadlines'</strong> mein ja kar election create karein.
+                  No election cards will appear here until an Admin creates an election. Go to <strong>'Elections List & Deadlines'</strong> first to create an election.
                 </p>
               </div>
             ) : (
